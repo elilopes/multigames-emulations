@@ -161,7 +161,7 @@ def launch_path(req:ProfileLaunch):
  subprocess.Popen([emu["executable"],*args],cwd=str(Path(emu["executable"]).parent),shell=False);return {"ok":True,"message":"Jogo iniciado."}
 @app.get("/api/homebrew/search")
 def search_homebrew(console:str="all",q:str=""):
- terms={"nes":"topic:nes","snes":"topic:snes","megadrive":"topic:sega","psp":"topic:psp","n64":"topic:n64","arcade":"topic:arcade"}
+ terms={"nes":"topic:nes","snes":"topic:snes","megadrive":"topic:sega-genesis","psp":"topic:psp-homebrew","n64":"topic:nintendo-64","arcade":"topic:arcade","ps1":"topic:playstation-homebrew","ps2":"topic:ps2-homebrew","ps3":"topic:ps3-homebrew"}
  query=(terms.get(console.lower(),"topic:homebrew") if console!="all" else "topic:homebrew")+" topic:game"
  if q:query+=" "+q
  try:
