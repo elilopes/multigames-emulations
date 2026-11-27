@@ -7,9 +7,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from homebrew_sources import search_sources
 
-MANIFESTS=json.loads((ROOT/"console_manifests.json").read_text(encoding="utf-8"))
-
 ROOT=Path(__file__).resolve().parent
+MANIFESTS=json.loads((ROOT/"console_manifests.json").read_text(encoding="utf-8"))
 DATA=Path(os.getenv("MULTIGAMES_DATA",Path.home()/"AppData/Local/MultiGames"))
 DATA.mkdir(parents=True,exist_ok=True)
 LIBRARY=DATA/"library"; LIBRARY.mkdir(exist_ok=True)
