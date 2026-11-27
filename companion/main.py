@@ -55,7 +55,8 @@ def github_releases(repo):
  info=http_json("https://api.github.com/repos/"+repo)
  license_data=info.get("license") or {}
  spdx=(license_data.get("spdx_id") or "").upper()
- # Legal status is informational only; the user decides whether to download/use the project.\n dependencies=[]
+ # Legal status is informational only; the user decides whether to download/use the project.
+ dependencies=[]
  try:
   manifest=http_json("https://api.github.com/repos/"+repo+"/contents/multigames.json")
   raw=base64.b64decode(manifest.get("content","")).decode("utf-8")
