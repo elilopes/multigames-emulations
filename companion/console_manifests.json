@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "consoles": {
+    "nes": {"name":"Nintendo Entertainment System","aliases":["Nintendo NES"],"content_type":"rom","extensions":[".nes",".unf",".unif",".zip"],"launch_modes":["emulator"],"emulator_ids":["retroarch","mesen"],"archive_formats":[".zip"],"requires_user_selection":true,"notes":"ROMs homebrew; valide região, mapper e licença do autor."},
+    "snes": {"name":"Super Nintendo","aliases":["SNES"],"content_type":"rom","extensions":[".sfc",".smc",".fig",".swc",".zip"],"launch_modes":["emulator"],"emulator_ids":["retroarch","snes9x"],"archive_formats":[".zip"],"requires_user_selection":true,"notes":"ROMs homebrew; confirme mapper e formato suportado pelo emulador."},
+    "n64": {"name":"Nintendo 64","aliases":["N64"],"content_type":"rom","extensions":[".z64",".n64",".v64",".zip"],"launch_modes":["emulator"],"emulator_ids":["retroarch","project64"],"archive_formats":[".zip"],"requires_user_selection":true,"notes":"ROMs homebrew; alguns projetos exigem expansão de memória ou patches."},
+    "megadrive": {"name":"Sega Mega Drive / Genesis","aliases":["Genesis","Mega Drive"],"content_type":"rom","extensions":[".bin",".gen",".md",".smd",".zip"],"launch_modes":["emulator"],"emulator_ids":["retroarch","kegafusion"],"archive_formats":[".zip"],"requires_user_selection":true,"notes":"Confirme se o .bin é ROM e não um arquivo auxiliar."},
+    "ps1": {"name":"Sony PlayStation","aliases":["PSX","PS1"],"content_type":"disc_image_or_homebrew","extensions":[".cue",".bin",".iso",".chd",".pbp",".elf",".zip"],"launch_modes":["emulator"],"emulator_ids":["duckstation","retroarch"],"archive_formats":[".zip"],"requires_user_selection":true,"notes":"Imagens multi-arquivo podem depender de CUE; mantenha os arquivos juntos."},
+    "ps2": {"name":"Sony PlayStation 2","aliases":["PS2"],"content_type":"disc_image_or_homebrew","extensions":[".iso",".chd",".cso",".elf",".zip"],"launch_modes":["emulator"],"emulator_ids":["pcsx2"],"archive_formats":[".zip"],"requires_user_selection":true,"notes":"BIOS não é distribuída pelo launcher; configure firmware obtido legalmente."},
+    "ps3": {"name":"Sony PlayStation 3","aliases":["PS3"],"content_type":"package_or_homebrew","extensions":[".pkg",".rap",".self",".sprx",".elf",".zip"],"launch_modes":["emulator_or_native_tool"],"emulator_ids":["rpcs3"],"archive_formats":[".zip"],"requires_user_selection":true,"notes":"PKG/SELF requer fluxo compatível do RPCS3; RAP/firmware não são instalados automaticamente."},
+    "arcade": {"name":"Arcade","aliases":["MAME"],"content_type":"romset_or_homebrew","extensions":[".zip",".7z"],"launch_modes":["emulator"],"emulator_ids":["mame","retroarch"],"archive_formats":[".zip"],"requires_user_selection":true,"notes":"Não misture ROMsets de versões diferentes do MAME; CHD pode ser necessário."},
+    "psp": {"name":"PlayStation Portable","aliases":["PSP"],"content_type":"disc_image_or_homebrew","extensions":[".iso",".cso",".pbp",".prx",".elf",".zip"],"launch_modes":["emulator"],"emulator_ids":["ppsspp"],"archive_formats":[".zip"],"requires_user_selection":true,"notes":"Homebrew pode ser EBOOT.PBP ou executável específico do PSP."},
+    "gb": {"name":"Game Boy","aliases":["GB"],"content_type":"rom","extensions":[".gb",".zip"],"launch_modes":["emulator"],"emulator_ids":["retroarch"],"archive_formats":[".zip"],"requires_user_selection":true,"notes":"ROM homebrew; valide extensão e licença."},
+    "gba": {"name":"Game Boy Advance","aliases":["GBA"],"content_type":"rom","extensions":[".gba",".zip"],"launch_modes":["emulator"],"emulator_ids":["retroarch"],"archive_formats":[".zip"],"requires_user_selection":true,"notes":"ROM homebrew; alguns títulos usam patches ou saves especiais."}
+  },
+  "installation_policy": {
+    "automatic_sources": ["github_releases"],
+    "manual_sources": ["PDRoms","itch.io","SMS Power!"],
+    "allowed_archive_extensions": [".zip"],
+    "max_archive_bytes": 1500000000,
+    "max_extracted_file_bytes": 1000000000,
+    "require_license_allowlist_for_automatic_install": true,
+    "require_user_to_select_launch_file": true,
+    "never_download": ["commercial_roms","bios","proprietary_firmware","license_keys"]
+  }
+}
