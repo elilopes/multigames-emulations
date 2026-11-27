@@ -1,5 +1,5 @@
 from __future__ import annotations
-import hashlib, json, os, re, shutil, subprocess, sys, threading, urllib.parse, urllib.request, zipfile
+import base64, hashlib, json, os, re, shutil, subprocess, sys, threading, urllib.parse, urllib.request, zipfile
 from pathlib import Path, PurePosixPath
 from typing import Optional
 from fastapi import FastAPI, HTTPException
@@ -55,6 +55,14 @@ def github_releases(repo):
  spdx=(license_data.get("spdx_id") or "").upper()
  if spdx not in {"MIT","BSD-2-CLAUSE","BSD-3-CLAUSE","ISC","ZLIB","APACHE-2.0","GPL-2.0","GPL-3.0","LGPL-2.1","LGPL-3.0","MPL-2.0","CC0-1.0","UNLICENSE"}:
   return {"repo":repo,"name":info.get("full_name"),"description":info.get("description"),"license":spdx or "Não identificada","approved":False,"releases":[]}
+ dependencies=[]
+ try:
+  manifest=http_json("https://api.github.com/repos/"+repo+"/contents/multigames.json")
+  raw=base64.b64decode(manifest.get("content","")).decode("utf-8")
+  declared=json.loads(raw).get("dependencies",[])
+  approved_ids={"Microsoft.VCRedist.2015+.x64","Microsoft.DotNet.DesktopRuntime.8","Microsoft.DotNet.DesktopRuntime.9"}
+  dependencies=[{"id":x,"approved":x in approved_ids} for x in declared if isinstance(x,str)]
+ except Exception:pass
  releases=http_json("https://api.github.com/repos/"+repo+"/releases?per_page=5")
  result=[]
  for rel in releases:
@@ -64,7 +72,7 @@ def github_releases(repo):
    if url.startswith("https://github.com/") and a.get("size",0)<=1_500_000_000:
     assets.append({"name":a["name"],"url":url,"size":a["size"]})
   if assets:result.append({"tag":rel.get("tag_name"),"name":rel.get("name") or rel.get("tag_name"),"assets":assets})
- return {"repo":repo,"name":info.get("full_name"),"description":info.get("description"),"license":spdx,"approved":True,"releases":result,"html_url":info.get("html_url")}
+ return {"repo":repo,"name":info.get("full_name"),"description":info.get("description"),"license":spdx,"approved":True,"releases":result,"html_url":info.get("html_url"),"dependencies":dependencies}
 @app.get("/api/health")
 def health():return {"ok":True,"platform":sys.platform,"version":"0.4.0","library":str(LIBRARY)}
 @app.get("/api/emulators/detect")
