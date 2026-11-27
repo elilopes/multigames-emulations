@@ -57,3 +57,28 @@ There is no dependable universal repository for downloading every commercial ROM
 - [MAME authorized ROMs](https://www.mamedev.org/roms/) — selected releases only, not a general commercial ROM library.
 
 The companion currently publishes these as discovery links, not as a guarantee that every item is redistributable. Commercial ROMs, BIOS and firmware are not included. See [PDRoms' own disclaimer](https://pdroms.de/privacy-policy-and-disclaimer).
+
+
+## Online homebrew and ports installer (Windows)
+Run the Python companion with `companion/run-windows.bat`, connect it from Settings, then open **Downloads & Ports** and search with the currently selected console. Search currently uses GitHub repository topics and metadata.
+
+Workflow:
+1. Search public projects for the selected platform.
+2. Inspect repository metadata, declared SPDX license and published GitHub release assets.
+3. Select a release and ZIP asset; the companion downloads it to `%LOCALAPPDATA%\\MultiGames\\library`.
+4. ZIP extraction rejects path traversal and oversized individual files. SHA-256 is calculated and recorded.
+5. The Windows native file picker asks the user to select the main ROM or executable inside the extracted folder.
+6. The installed entry is stored in the companion's persistent `games.json` library.
+7. Associate a ROM with an emulator from its selected-game card; that association is persisted locally. Native Windows ports (`.exe`) launch directly from the card's **Iniciar jogo** button.
+
+The top-level **Adicionar jogos** action now opens the Windows native file picker and registers the selected local file in the persistent library.
+
+### Dependency handling
+A project may publish a `multigames.json` file at the repository root with a `dependencies` array. Only package IDs in the companion's explicit allowlist can be installed through winget (currently selected Microsoft Visual C++ and .NET Desktop runtimes). Arbitrary dependency declarations are blocked. Project-specific dependencies not covered by that allowlist must be installed according to the developer's instructions; there is no safe generic dependency inference for arbitrary games.
+
+### Important limitations
+- GitHub topic search is discovery, not a guarantee that every result is a playable homebrew title or supports the selected console. Repository metadata and license identifiers are supplied by GitHub; users should review the project's terms and source.
+- Automated installation is limited to repositories declaring a recognized open-source SPDX license and publishing ZIP assets in GitHub Releases. Projects without a license, releases or ZIP assets are shown for discovery but cannot be installed automatically.
+- A declared open-source license does not guarantee binary safety. SHA-256 is recorded for integrity auditing but is not compared against a publisher-provided checksum yet. Use trusted projects.
+- The installer does not download BIOS, firmware, copyrighted commercial ROMs, or proprietary game data.
+- Native file picker and execution require Windows and the local companion. Android support remains future work.
