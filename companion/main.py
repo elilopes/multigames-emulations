@@ -292,7 +292,7 @@ def download_rom_url(req:UrlDownload):
  folder=LIBRARY/game_id;folder.mkdir(parents=True,exist_ok=True)
  archive=folder/filename
  size=_download_public(req.url,archive)
- digest=hashlib.sha256(archive.read_bytes()).hexdigest()
+ digest=_sha256_file(archive)
  launch_file=archive
  if ext==".zip":
   safe_extract(archive,folder)
