@@ -28,3 +28,32 @@ npm run dev
 - [ ] Windows installer and portable package
 
 See docs/LEGAL.md for safe-use notes.
+
+
+## Windows companion (new)
+The Windows companion is in `companion/`. Install Python 3.10+, then run `companion/run-windows.bat`. It starts a loopback-only API on `127.0.0.1:47831`. In the launcher, open **Configurações → Conectar / atualizar**.
+
+Implemented now:
+- Detects selected emulators in common Windows installation folders.
+- Lists RetroArch, DuckStation, PCSX2, PPSSPP, Dolphin, RPCS3 and MAME; installation is initiated explicitly through Windows `winget`.
+- Saves custom executable profiles in the companion when the API is connected.
+- Launches a local game file through a selected profile, without shell command interpolation.
+- Exposes a small homebrew discovery list; it does not mirror or redistribute game files.
+
+Important current limitations:
+- Detection is path-based and does not yet inspect every registry entry, portable folder or custom install location.
+- The game launch screen currently asks for the full Windows file path. Browser file uploads do not expose the real filesystem path; native file/folder browsing is a follow-up.
+- Game-to-emulator associations are currently selected at launch; per-game persistent association UI is not yet complete.
+- Automatic installers use winget package IDs. Check publisher/source prompts and the emulator's own license. CLI flags can vary by release.
+- Homebrew entries are discovery links only. No automatic download/installer is yet enabled because each release needs a rights and archive-integrity review.
+- Android companion support remains future work.
+
+### Homebrew and authorized downloads
+There is no dependable universal repository for downloading every commercial ROM legally. The catalog must be item-by-item and include a license/permission record. Useful discovery sources:
+- [PDRoms](https://pdroms.de/) — broad homebrew archive; its disclaimer says submissions may include fan games whose copyright permissions are not explicit, so filter each entry.
+- [itch.io — NES ROM](https://itch.io/games/tag-nes-rom) — creator-published independent games; verify each game's license and download terms.
+- [SMS Power!](https://www.smspower.org/) — Sega homebrew and demos; check individual release notes.
+- [AtariAge](https://www.atariage.com/) — Atari homebrew community; distinguish original releases from hacks/reproductions.
+- [MAME authorized ROMs](https://www.mamedev.org/roms/) — selected releases only, not a general commercial ROM library.
+
+The companion currently publishes these as discovery links, not as a guarantee that every item is redistributable. Commercial ROMs, BIOS and firmware are not included. See [PDRoms' own disclaimer](https://pdroms.de/privacy-policy-and-disclaimer).
