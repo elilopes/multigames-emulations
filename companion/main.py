@@ -205,7 +205,6 @@ def install_homebrew(req:InstallRequest):
  if sys.platform!="win32":raise HTTPException(400,"Instalação de ports nativa disponível no Windows.")
  meta=github_releases(req.repo)
  if not meta.get("releases"):raise HTTPException(400,"Nenhum release com pacote compatível foi encontrado.")
- if not meta.get("releases"):raise HTTPException(400,"Nenhum release com pacote compatível foi encontrado.")
  # Never silently select assets; user must choose a release asset through /install-asset.
  return {"ok":True,"repo":meta["repo"],"license":meta["license"],"releases":meta["releases"],"message":"Selecione o pacote do release para continuar."}
 class AssetInstall(BaseModel):
