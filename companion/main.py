@@ -5,6 +5,9 @@ from typing import Optional
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from homebrew_sources import search_sources
+
+MANIFESTS=json.loads((ROOT/"console_manifests.json").read_text(encoding="utf-8"))
 
 ROOT=Path(__file__).resolve().parent
 DATA=Path(os.getenv("MULTIGAMES_DATA",Path.home()/"AppData/Local/MultiGames"))
@@ -159,19 +162,37 @@ def launch_path(req:ProfileLaunch):
  args=shlex.split(emu.get("args","{rom}"),posix=False);args=[a.replace("{rom}",str(path)).replace("{core}",emu.get("core","")) for a in args]
  if not any(str(path) in a for a in args):args.append(str(path))
  subprocess.Popen([emu["executable"],*args],cwd=str(Path(emu["executable"]).parent),shell=False);return {"ok":True,"message":"Jogo iniciado."}
+@app.get("/api/homebrew/manifest")
+def homebrew_manifest(console:str="all"):
+ if console=="all":return MANIFESTS
+ item=MANIFESTS.get("consoles",{}).get(console.lower())
+ if not item:raise HTTPException(404,"Manifesto não encontrado para este console.")
+ return {"version":MANIFESTS.get("version",1),"console_id":console.lower(),"manifest":item,"policy":MANIFESTS.get("installation_policy",{})}
 @app.get("/api/homebrew/search")
 def search_homebrew(console:str="all",q:str=""):
  terms={"nes":"topic:nes","snes":"topic:snes","megadrive":"topic:sega-genesis","psp":"topic:psp-homebrew","n64":"topic:nintendo-64","arcade":"topic:arcade","ps1":"topic:playstation-homebrew","ps2":"topic:ps2-homebrew","ps3":"topic:ps3-homebrew"}
  query=(terms.get(console.lower(),"topic:homebrew") if console!="all" else "topic:homebrew")+" topic:game"
  if q:query+=" "+q
+ items=[]
  try:
-  data=http_json("https://api.github.com/search/repositories?q="+urllib.parse.quote(query)+"&sort=updated&per_page=30")
-  items=[]
+  data=http_json("https://api.github.com/search/repositories?q="+urllib.parse.quote(query)+"&sort=updated&per_page=25")
   for x in data.get("items",[]):
    lic=(x.get("license") or {}).get("spdx_id") or ""
-   items.append({"id":x["full_name"],"name":x["name"],"repo":x["full_name"],"description":x.get("description") or "Projeto sem descrição","console":console,"license":lic or "Não identificada","stars":x.get("stargazers_count",0),"url":x["html_url"],"installable":bool(lic)})
-  return {"items":items,"source":"GitHub repository search","notice":"Resultados são projetos para avaliação; licença e compatibilidade precisam ser confirmadas antes da instalação."}
- except Exception as e:raise HTTPException(502,"Falha ao consultar GitHub: "+str(e))
+   items.append({"id":x["full_name"],"name":x["name"],"repo":x["full_name"],"description":x.get("description") or "Projeto sem descrição","console":console,"license":lic or "Não identificada","stars":x.get("stargazers_count",0),"url":x["html_url"],"source":"GitHub","installable":bool(lic),"install_mode":"github_release","notice":"A instalação ainda depende da inspeção do release e da licença."})
+ except Exception:
+  # Continue with independent source adapters when GitHub search is unavailable.
+  pass
+ if console in MANIFESTS.get("consoles",{}):
+  items.extend(search_sources(console,q))
+ elif console=="all":
+  for platform in ("nes","snes","megadrive"):
+   items.extend(search_sources(platform,q))
+ # Prefer verified GitHub projects but retain manual-review source pages.
+ seen=set(); unique=[]
+ for item in items:
+  key=(item.get("source",""),item.get("url","").rstrip("/"))
+  if key not in seen:seen.add(key);unique.append(item)
+ return {"items":unique[:50],"source":"GitHub + PDRoms + itch.io + SMS Power!","notice":"Resultados externos são páginas oficiais para avaliação. Apenas releases GitHub com licença aprovada podem seguir o fluxo automatizado; os demais exigem revisão e download manual."}
 @app.get("/api/homebrew/releases")
 def homebrew_releases(repo:str):return github_releases(repo)
 def safe_extract(archive:Path,dest:Path):
