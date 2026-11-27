@@ -5,5 +5,5 @@
   {"id":"ppsspp","name":"PPSSPP","platforms":["PSP"],"winget_id":"PPSSPP.PPSSPP","website":"https://www.ppsspp.org/","args":"{rom}","description":"Emulador de PSP."},
   {"id":"dolphin","name":"Dolphin","platforms":["GameCube","Wii"],"winget_id":"DolphinEmu.Dolphin","website":"https://dolphin-emu.org/","args":"-e {rom}","description":"Emulador de GameCube e Wii."},
   {"id":"rpcs3","name":"RPCS3","platforms":["PlayStation 3"],"winget_id":"RPCS3.RPCS3","website":"https://rpcs3.net/","args":"{rom}","description":"Emulador experimental de PlayStation 3."},
-  {"id":"mame","name":"MAME","platforms":["Arcade"],"winget_id":" mamedev.MAME","website":"https://www.mamedev.org/","args":"{rom}","description":"Emulador de máquinas arcade."}
+  {"id":"mame","name":"MAME","platforms":["Arcade"],"winget_id":"MAME.MAME","website":"https://www.mamedev.org/","args":"{rom}","description":"Emulador de máquinas arcade."}
 ]
