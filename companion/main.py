@@ -69,7 +69,7 @@ def github_releases(repo):
   assets=[]
   for a in rel.get("assets",[]):
    url=a.get("browser_download_url","")
-   if url.startswith("https://github.com/") and a.get("size",0)<=1_500_000_000:
+   if url.startswith("https://github.com/") and a.get("name","").lower().endswith(".zip") and a.get("size",0)<=1_500_000_000:
     assets.append({"name":a["name"],"url":url,"size":a["size"]})
   if assets:result.append({"tag":rel.get("tag_name"),"name":rel.get("name") or rel.get("tag_name"),"assets":assets})
  return {"repo":repo,"name":info.get("full_name"),"description":info.get("description"),"license":spdx,"approved":True,"releases":result,"html_url":info.get("html_url"),"dependencies":dependencies}
