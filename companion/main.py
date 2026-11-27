@@ -1,134 +1,213 @@
 from __future__ import annotations
-import json, os, re, shutil, subprocess, sys
-from pathlib import Path
+import hashlib, json, os, re, shutil, subprocess, sys, threading, urllib.parse, urllib.request, zipfile
+from pathlib import Path, PurePosixPath
 from typing import Optional
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-ROOT = Path(__file__).resolve().parent
-DATA = Path(os.getenv("MULTIGAMES_DATA", Path.home() / "AppData/Local/MultiGames"))
-DATA.mkdir(parents=True, exist_ok=True)
-PROFILE_FILE = DATA / "emulators.json"
-GAME_FILE = DATA / "games.json"
-CATALOG = json.loads((ROOT / "catalog.json").read_text(encoding="utf-8"))
-app = FastAPI(title="MultiGames Windows Companion", version="0.2.0")
-app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173","http://127.0.0.1:5173"], allow_methods=["*"], allow_headers=["*"])
+ROOT=Path(__file__).resolve().parent
+DATA=Path(os.getenv("MULTIGAMES_DATA",Path.home()/"AppData/Local/MultiGames"))
+DATA.mkdir(parents=True,exist_ok=True)
+LIBRARY=DATA/"library"; LIBRARY.mkdir(exist_ok=True)
+PROFILE_FILE=DATA/"emulators.json"; GAME_FILE=DATA/"games.json"; CATALOG=json.loads((ROOT/"catalog.json").read_text(encoding="utf-8"))
+app=FastAPI(title="MultiGames Windows Companion",version="0.4.0")
+app.add_middleware(CORSMiddleware,allow_origins=["http://localhost:5173","http://127.0.0.1:5173"],allow_methods=["*"],allow_headers=["*"])
 
 class Profile(BaseModel):
-    id: str
-    name: str
-    platform: str
-    core: str = ""
-    executable: str
-    args: str = "{rom}"
-
-class LaunchRequest(BaseModel):
-    game_path: str
-    platform: str
-    emulator_id: Optional[str] = None
-
+ id:str; name:str; platform:str; core:str=""; executable:str; args:str="{rom}"
 class InstallRequest(BaseModel):
-    emulator_id: str
+ repo:str
+class LaunchRequest(BaseModel):
+ game_id:str
+class AssociateRequest(BaseModel):
+ game_id:str; emulator_id:str
+class ProfileLaunch(BaseModel):
+ game_path:str; platform:str; emulator_id:Optional[str]=None
 
-def read_json(path: Path, default):
-    try: return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError): return default
-
-def write_json(path: Path, data):
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-
-def known_executables():
-    local = Path(os.getenv("LOCALAPPDATA", Path.home() / "AppData/Local"))
-    program = Path(os.getenv("ProgramFiles", "C:/Program Files"))
-    x86 = Path(os.getenv("ProgramFiles(x86)", "C:/Program Files (x86)"))
-    candidates = {
-      "retroarch":[local/"Programs/RetroArch/retroarch.exe", program/"RetroArch/retroarch.exe", x86/"RetroArch/retroarch.exe"],
-      "duckstation":[local/"Programs/DuckStation/duckstation-qt-x64-ReleaseLTCG.exe", program/"DuckStation/duckstation-qt-x64-ReleaseLTCG.exe", program/"DuckStation/duckstation.exe"],
-      "pcsx2":[local/"Programs/PCSX2/pcsx2-qt.exe", program/"PCSX2/pcsx2-qt.exe"],
-      "ppsspp":[program/"PPSSPP/PPSSPPWindows64.exe", local/"Programs/PPSSPP/PPSSPPWindows64.exe"],
-      "dolphin":[program/"Dolphin/Dolphin.exe", local/"Programs/Dolphin/Dolphin.exe"],
-      "rpcs3":[program/"RPCS3/rpcs3.exe", local/"Programs/RPCS3/rpcs3.exe"],
-      "mame":[program/"MAME/mame.exe", x86/"MAME/mame.exe"]
-    }
-    return candidates
-
+def read_json(path,default):
+ try:return json.loads(path.read_text(encoding="utf-8"))
+ except (OSError,ValueError):return default
+def write_json(path,data):path.write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding="utf-8")
+def http_json(url):
+ req=urllib.request.Request(url,headers={"User-Agent":"MultiGames-Launcher/0.4","Accept":"application/vnd.github+json"})
+ with urllib.request.urlopen(req,timeout=25) as r:return json.loads(r.read().decode("utf-8"))
+def profiles():return read_json(PROFILE_FILE,[])
+def games():return read_json(GAME_FILE,[])
+def detect_paths():
+ local=Path(os.getenv("LOCALAPPDATA",Path.home()/"AppData/Local")); pf=Path(os.getenv("ProgramFiles","C:/Program Files")); x86=Path(os.getenv("ProgramFiles(x86)","C:/Program Files (x86)"))
+ return {"retroarch":[local/"Programs/RetroArch/retroarch.exe",pf/"RetroArch/retroarch.exe",x86/"RetroArch/retroarch.exe"],"duckstation":[pf/"DuckStation/duckstation-qt-x64-ReleaseLTCG.exe",pf/"DuckStation/duckstation.exe"],"pcsx2":[local/"Programs/PCSX2/pcsx2-qt.exe",pf/"PCSX2/pcsx2-qt.exe"],"ppsspp":[pf/"PPSSPP/PPSSPPWindows64.exe",local/"Programs/PPSSPP/PPSSPPWindows64.exe"],"dolphin":[pf/"Dolphin/Dolphin.exe"],"rpcs3":[pf/"RPCS3/rpcs3.exe"],"mame":[pf/"MAME/mame.exe"]}
 def detect_installed():
-    found=[]
-    for item in CATALOG:
-        exe=next((p for p in known_executables().get(item["id"],[]) if p.is_file()), None)
-        if exe:
-            found.append({"id":item["id"],"name":item["name"],"platform":", ".join(item["platforms"]),"core":"","executable":str(exe),"args":item["args"],"detected":True})
-    # Include profiles manually configured by the user if their executable still exists.
-    for p in read_json(PROFILE_FILE, []):
-        if p.get("executable") and Path(p["executable"]).is_file() and not any(x["executable"].lower()==p["executable"].lower() for x in found):
-            p["detected"]=True; found.append(p)
-    return found
-
+ found=[]
+ paths=detect_paths()
+ for item in CATALOG:
+  exe=next((p for p in paths.get(item["id"],[]) if p.is_file()),None)
+  if exe:found.append({"id":item["id"],"name":item["name"],"platform":", ".join(item["platforms"]),"core":"","executable":str(exe),"args":item["args"],"detected":True})
+ for p in profiles():
+  if p.get("executable") and Path(p["executable"]).is_file() and not any(x["executable"].lower()==p["executable"].lower() for x in found):found.append(p)
+ return found
+def get_profile(pid):
+ return next((p for p in detect_installed()+profiles() if p.get("id")==pid),None)
+def github_releases(repo):
+ if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+",repo):raise HTTPException(400,"Repositório GitHub inválido.")
+ info=http_json("https://api.github.com/repos/"+repo)
+ license_data=info.get("license") or {}
+ spdx=(license_data.get("spdx_id") or "").upper()
+ if spdx not in {"MIT","BSD-2-CLAUSE","BSD-3-CLAUSE","ISC","ZLIB","APACHE-2.0","GPL-2.0","GPL-3.0","LGPL-2.1","LGPL-3.0","MPL-2.0","CC0-1.0","UNLICENSE"}:
+  return {"repo":repo,"name":info.get("full_name"),"description":info.get("description"),"license":spdx or "Não identificada","approved":False,"releases":[]}
+ releases=http_json("https://api.github.com/repos/"+repo+"/releases?per_page=5")
+ result=[]
+ for rel in releases:
+  assets=[]
+  for a in rel.get("assets",[]):
+   url=a.get("browser_download_url","")
+   if url.startswith("https://github.com/") and a.get("size",0)<=1_500_000_000:
+    assets.append({"name":a["name"],"url":url,"size":a["size"]})
+  if assets:result.append({"tag":rel.get("tag_name"),"name":rel.get("name") or rel.get("tag_name"),"assets":assets})
+ return {"repo":repo,"name":info.get("full_name"),"description":info.get("description"),"license":spdx,"approved":True,"releases":result,"html_url":info.get("html_url")}
 @app.get("/api/health")
-def health(): return {"ok":True,"platform":sys.platform,"version":"0.2.0","data_dir":str(DATA)}
-
+def health():return {"ok":True,"platform":sys.platform,"version":"0.4.0","library":str(LIBRARY)}
 @app.get("/api/emulators/detect")
-def detect(): return {"items":detect_installed()}
-
+def detect():return {"items":detect_installed()}
 @app.get("/api/emulators/catalog")
 def catalog():
-    installed={x["id"] for x in detect_installed()}
-    return {"items":[{**x,"installed":x["id"] in installed} for x in CATALOG]}
-
+ installed={x["id"] for x in detect_installed()}
+ return {"items":[{**x,"installed":x["id"] in installed} for x in CATALOG]}
 @app.get("/api/emulators/profiles")
-def profiles(): return {"items":read_json(PROFILE_FILE, [])}
-
+def list_profiles():return {"items":profiles()}
 @app.post("/api/emulators/profiles")
-def save_profile(profile: Profile):
-    if not Path(profile.executable).is_file(): raise HTTPException(400,"Executável não encontrado.")
-    items=read_json(PROFILE_FILE, [])
-    items=[x for x in items if x.get("id") != profile.id] + [profile.model_dump()]
-    write_json(PROFILE_FILE,items)
-    return {"ok":True,"items":items}
-
-@app.delete("/api/emulators/profiles/{profile_id}")
-def delete_profile(profile_id: str):
-    items=[x for x in read_json(PROFILE_FILE,[]) if x.get("id") != profile_id]
-    write_json(PROFILE_FILE,items); return {"ok":True,"items":items}
-
+def save_profile(p:Profile):
+ if not Path(p.executable).is_file():raise HTTPException(400,"Executável não encontrado.")
+ items=[x for x in profiles() if x.get("id")!=p.id]+[p.model_dump()];write_json(PROFILE_FILE,items);return {"ok":True,"items":items}
+@app.delete("/api/emulators/profiles/{pid}")
+def delete_profile(pid:str):
+ write_json(PROFILE_FILE,[x for x in profiles() if x.get("id")!=pid]);return {"ok":True}
 @app.post("/api/emulators/install")
-def install_emulator(req: InstallRequest):
-    item=next((x for x in CATALOG if x["id"]==req.emulator_id),None)
-    if not item: raise HTTPException(404,"Emulador não encontrado no catálogo.")
-    if sys.platform != "win32": raise HTTPException(400,"Instalação automática disponível apenas no Windows.")
-    winget=shutil.which("winget")
-    if not winget: raise HTTPException(400,"winget não encontrado. Instale/atualize o App Installer da Microsoft.")
-    # Explicit user action in the UI starts winget; no silent install flags are used.
-    result=subprocess.run([winget,"install","--id",item["winget_id"].strip(),"--exact","--source","winget"],capture_output=True,text=True,timeout=1800)
-    if result.returncode: raise HTTPException(500,(result.stderr or result.stdout or "Falha no winget")[-1800:])
-    return {"ok":True,"message":item["name"]+" instalado. Execute novamente a detecção."}
-
+def install_emulator(req:InstallRequest):
+ item=next((x for x in CATALOG if x["id"]==req.repo),None)
+ if not item:raise HTTPException(404,"Emulador não encontrado.")
+ if sys.platform!="win32":raise HTTPException(400,"Instalação automática disponível apenas no Windows.")
+ winget=shutil.which("winget")
+ if not winget:raise HTTPException(400,"winget não encontrado.")
+ result=subprocess.run([winget,"install","--id",item["winget_id"],"--exact","--source","winget"],capture_output=True,text=True,timeout=1800)
+ if result.returncode:raise HTTPException(500,(result.stderr or result.stdout)[-1500:])
+ return {"ok":True,"message":item["name"]+" instalado."}
+@app.get("/api/files/pick")
+def pick_file(kind:str="game"):
+ if sys.platform!="win32":raise HTTPException(400,"Seletor nativo disponível no Windows.")
+ try:
+  import tkinter as tk
+  from tkinter import filedialog
+  root=tk.Tk();root.withdraw();root.attributes("-topmost",True)
+  if kind=="executable":value=filedialog.askopenfilename(title="Selecione o executável",filetypes=[("Executáveis","*.exe"),("Todos","*.*")])
+  elif kind=="folder":value=filedialog.askdirectory(title="Selecione a pasta")
+  else:value=filedialog.askopenfilename(title="Selecione o jogo",filetypes=[("Arquivos de jogos","*.nes *.sfc *.smc *.gb *.gba *.iso *.cue *.chd *.zip *.7z *.elf *.exe"),("Todos","*.*")])
+  root.destroy()
+  return {"path":value or ""}
+ except Exception as e:raise HTTPException(500,"Não foi possível abrir o seletor nativo: "+str(e))
+@app.get("/api/games")
+def library():return {"items":games()}
+@app.post("/api/games/associate")
+def associate(req:AssociateRequest):
+ items=games();game=next((g for g in items if g.get("id")==req.game_id),None)
+ if not game:raise HTTPException(404,"Jogo não encontrado.")
+ if not get_profile(req.emulator_id):raise HTTPException(404,"Perfil de emulador não encontrado.")
+ game["emulator_id"]=req.emulator_id;write_json(GAME_FILE,items);return {"ok":True,"game":game}
 @app.post("/api/games/launch")
-def launch(req: LaunchRequest):
-    game=Path(req.game_path).expanduser().resolve()
-    if not game.is_file(): raise HTTPException(404,"Arquivo do jogo não encontrado.")
-    candidates=detect_installed()+read_json(PROFILE_FILE,[])
-    emu=next((x for x in candidates if x.get("id")==req.emulator_id),None) if req.emulator_id else next((x for x in candidates if req.platform.lower() in (x.get("platform","").lower())),None)
-    if not emu: raise HTTPException(400,"Nenhum perfil compatível encontrado. Associe um emulador à plataforma.")
-    exe=Path(emu.get("executable",""))
-    if not exe.is_file(): raise HTTPException(400,"Executável do emulador não existe.")
-    # Arguments are tokenized; no shell is used. {rom} and {core} are substituted.
-    import shlex
-    try: args=shlex.split(emu.get("args","{rom}"),posix=False)
-    except ValueError: raise HTTPException(400,"Argumentos inválidos no perfil.")
-    args=[a.replace("{rom}",str(game)).replace("{core}",emu.get("core","")) for a in args]
-    if not any(str(game) in a for a in args): args.append(str(game))
-    subprocess.Popen([str(exe),*args],cwd=str(exe.parent),shell=False)
-    return {"ok":True,"message":"Jogo iniciado pelo emulador configurado."}
-
+def launch(req:LaunchRequest):
+ game=next((g for g in games() if g.get("id")==req.game_id),None)
+ if not game:raise HTTPException(404,"Jogo não encontrado na biblioteca.")
+ if game.get("type")=="native":
+  exe=Path(game.get("executable") or game.get("file",""))
+  if not exe.is_file():raise HTTPException(404,"Executável do port não encontrado.")
+  subprocess.Popen([str(exe)],cwd=str(exe.parent),shell=False);return {"ok":True,"message":"Port iniciado."}
+ path=Path(game.get("file",""))
+ if not path.is_file():raise HTTPException(404,"Arquivo do jogo não encontrado.")
+ emu=get_profile(game.get("emulator_id",""))
+ if not emu:raise HTTPException(400,"Associe um perfil de emulador a este jogo.")
+ import shlex
+ try:args=shlex.split(emu.get("args","{rom}"),posix=False)
+ except ValueError:raise HTTPException(400,"Argumentos inválidos no perfil.")
+ args=[a.replace("{rom}",str(path.resolve())).replace("{core}",emu.get("core","")) for a in args]
+ if not any(str(path.resolve()) in a for a in args):args.append(str(path.resolve()))
+ subprocess.Popen([emu["executable"],*args],cwd=str(Path(emu["executable"]).parent),shell=False)
+ return {"ok":True,"message":"Jogo iniciado."}
+@app.post("/api/games/launch-path")
+def launch_path(req:ProfileLaunch):
+ path=Path(req.game_path).resolve()
+ if not path.is_file():raise HTTPException(404,"Arquivo não encontrado.")
+ emu=get_profile(req.emulator_id or "")
+ if not emu:raise HTTPException(400,"Perfil de emulador não encontrado.")
+ import shlex
+ args=shlex.split(emu.get("args","{rom}"),posix=False);args=[a.replace("{rom}",str(path)).replace("{core}",emu.get("core","")) for a in args]
+ if not any(str(path) in a for a in args):args.append(str(path))
+ subprocess.Popen([emu["executable"],*args],cwd=str(Path(emu["executable"]).parent),shell=False);return {"ok":True,"message":"Jogo iniciado."}
+@app.get("/api/homebrew/search")
+def search_homebrew(console:str="all",q:str=""):
+ terms={"nes":"topic:nes","snes":"topic:snes","megadrive":"topic:sega","psp":"topic:psp","n64":"topic:n64","arcade":"topic:arcade"}
+ query=(terms.get(console.lower(),"topic:homebrew") if console!="all" else "topic:homebrew")+" topic:game"
+ if q:query+=" "+q
+ try:
+  data=http_json("https://api.github.com/search/repositories?q="+urllib.parse.quote(query)+"&sort=updated&per_page=30")
+  items=[]
+  for x in data.get("items",[]):
+   lic=(x.get("license") or {}).get("spdx_id") or ""
+   items.append({"id":x["full_name"],"name":x["name"],"repo":x["full_name"],"description":x.get("description") or "Projeto sem descrição","console":console,"license":lic or "Não identificada","stars":x.get("stargazers_count",0),"url":x["html_url"],"installable":bool(lic)})
+  return {"items":items,"source":"GitHub repository search","notice":"Resultados são projetos para avaliação; licença e compatibilidade precisam ser confirmadas antes da instalação."}
+ except Exception as e:raise HTTPException(502,"Falha ao consultar GitHub: "+str(e))
+@app.get("/api/homebrew/releases")
+def homebrew_releases(repo:str):return github_releases(repo)
+def safe_extract(archive:Path,dest:Path):
+ with zipfile.ZipFile(archive) as z:
+  for info in z.infolist():
+   target=(dest/info.filename).resolve()
+   if dest.resolve() not in target.parents and target!=dest.resolve():raise HTTPException(400,"Arquivo compactado contém caminho inválido.")
+   if info.file_size>1_000_000_000:raise HTTPException(400,"Arquivo interno excede limite de 1 GB.")
+  z.extractall(dest)
+@app.post("/api/homebrew/install")
+def install_homebrew(req:InstallRequest):
+ if sys.platform!="win32":raise HTTPException(400,"Instalação de ports nativa disponível no Windows.")
+ meta=github_releases(req.repo)
+ if not meta.get("approved"):raise HTTPException(400,"Licença não identificada ou não aprovada; instalação bloqueada.")
+ if not meta.get("releases"):raise HTTPException(400,"Nenhum release com pacote compatível foi encontrado.")
+ # Never silently select assets; user must choose a release asset through /install-asset.
+ return {"ok":True,"repo":meta["repo"],"license":meta["license"],"releases":meta["releases"],"message":"Selecione o pacote do release para continuar."}
+class AssetInstall(BaseModel):
+ repo:str; asset_url:str; title:str; console:str; emulator_id:Optional[str]=None
+@app.post("/api/homebrew/install-asset")
+def install_asset(req:AssetInstall):
+ meta=github_releases(req.repo)
+ if not meta.get("approved"):raise HTTPException(400,"Licença não aprovada.")
+ allowed={a["url"] for rel in meta["releases"] for a in rel["assets"]}
+ if req.asset_url not in allowed:raise HTTPException(400,"Download não pertence aos releases validados deste repositório.")
+ parsed=urllib.parse.urlparse(req.asset_url)
+ if parsed.scheme!="https" or parsed.netloc.lower()!="github.com":raise HTTPException(400,"Host de download não permitido.")
+ slug=re.sub(r"[^A-Za-z0-9_.-]+","-",req.repo)
+ folder=LIBRARY/slug;folder.mkdir(parents=True,exist_ok=True)
+ archive=folder/Path(parsed.path).name
+ try:
+  urllib.request.urlretrieve(req.asset_url,archive)
+  digest=hashlib.sha256(archive.read_bytes()).hexdigest()
+  if archive.suffix.lower()==".zip":safe_extract(archive,folder)
+  else:raise HTTPException(400,"Por segurança, nesta versão somente pacotes ZIP são extraídos automaticamente.")
+ except HTTPException:raise
+ except Exception as e:raise HTTPException(502,"Falha no download: "+str(e))
+ game={"id":"hb-"+slug,"title":req.title or meta["name"],"consoleId":req.console,"file":str(archive),"install_dir":str(folder),"type":"homebrew-package","repo":req.repo,"license":meta["license"],"sha256":digest,"emulator_id":req.emulator_id,"installed":True}
+ items=[g for g in games() if g.get("id")!=game["id"]]+[game];write_json(GAME_FILE,items)
+ return {"ok":True,"game":game,"sha256":digest,"message":"Pacote baixado, SHA-256 calculado e ZIP extraído. Selecione o executável/ROM principal na pasta instalada para concluir a configuração."}
+class ConfigureGame(BaseModel):
+ game_id:str; launch_file:str; emulator_id:Optional[str]=None; native:bool=False
+@app.post("/api/games/configure")
+def configure_game(req:ConfigureGame):
+ items=games();g=next((x for x in items if x.get("id")==req.game_id),None)
+ if not g:raise HTTPException(404,"Jogo não encontrado.")
+ target=Path(req.launch_file).resolve()
+ base=Path(g.get("install_dir",g.get("file",""))).resolve()
+ if base.is_file():base=base.parent
+ if base not in target.parents and target!=base:raise HTTPException(400,"Arquivo de inicialização deve estar dentro da pasta instalada.")
+ if not target.is_file():raise HTTPException(404,"Arquivo de inicialização não encontrado.")
+ g["file"]=str(target);g["type"]="native" if req.native or target.suffix.lower()==".exe" else "rom";g["executable"]=str(target) if g["type"]=="native" else None;g["emulator_id"]=req.emulator_id;write_json(GAME_FILE,items)
+ return {"ok":True,"game":g}
 @app.get("/api/catalog/homebrew")
-def homebrew():
-    # Discovery links only. Individual project licenses and download permissions must be checked.
-    return {"items":[
-      {"name":"PDRoms","kind":"Homebrew multi-sistema","url":"https://pdroms.de/","note":"Verificar licença/autor em cada projeto; o próprio site alerta sobre envios de terceiros."},
-      {"name":"itch.io — NES ROM","kind":"Jogos independentes e homebrew","url":"https://itch.io/games/tag-nes-rom","note":"Publicação pelos criadores; conferir termos e arquivos de cada página."},
-      {"name":"SMS Power!","kind":"Homebrew e demos Sega","url":"https://www.smspower.org/","note":"Conferir autoria e condições de cada lançamento."},
-      {"name":"AtariAge","kind":"Homebrew Atari","url":"https://www.atariage.com/","note":"Distinguir homebrew original de hacks e reproduções."},
-      {"name":"MAME — ROMs autorizadas","kind":"Arcade selecionado","url":"https://www.mamedev.org/roms/","note":"Somente a seleção expressamente disponibilizada; não é uma coleção geral de ROMs comerciais."}
-    ]}
+def homebrew_sources():
+ return {"items":[{"name":"GitHub Topics — homebrew","url":"https://github.com/topics/homebrew","kind":"Busca dinâmica de projetos","note":"O launcher pesquisa repositórios e verifica licenças declaradas."},{"name":"itch.io NES ROM","url":"https://itch.io/games/tag-nes-rom","kind":"Publicação independente","note":"Verifique licença e permissão de cada autor."},{"name":"PDRoms","url":"https://pdroms.de/","kind":"Arquivo homebrew","note":"Nem todos os envios possuem direitos de distribuição confirmados."},{"name":"SMS Power!","url":"https://www.smspower.org/","kind":"Homebrew Sega","note":"Verifique os termos de cada release."}]}
