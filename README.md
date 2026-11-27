@@ -23,8 +23,8 @@ npm run dev
 - [x] Library search and filtering
 - [ ] Local filesystem scanner companion
 - [ ] Emulator profile setup and launch integration
-- [ ] Homebrew catalog and install flow
-- [ ] Metadata/artwork scraper and configurable sources
+- [x] UI sections for ports, mods/cheats, offline/online multiplayer and chat\n- [ ] Homebrew/ports catalog and secure install flow
+- [ ] Metadata/artwork scraper and configurable sources\n- [ ] Mod/cheat profile manager and emulator-specific support\n- [ ] Online lobby, netplay/session services and chat backend
 - [ ] Windows installer and portable package
 
 See docs/LEGAL.md for safe-use notes.
