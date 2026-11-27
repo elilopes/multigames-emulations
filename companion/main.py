@@ -1,5 +1,5 @@
 from __future__ import annotations
-import base64, hashlib, json, os, re, shutil, subprocess, sys, threading, urllib.parse, urllib.request, zipfile
+import base64, hashlib, ipaddress, json, os, re, shutil, socket, subprocess, sys, threading, urllib.parse, urllib.request, zipfile
 from pathlib import Path, PurePosixPath
 from typing import Optional
 from fastapi import FastAPI, HTTPException
@@ -55,9 +55,7 @@ def github_releases(repo):
  info=http_json("https://api.github.com/repos/"+repo)
  license_data=info.get("license") or {}
  spdx=(license_data.get("spdx_id") or "").upper()
- if spdx not in {"MIT","BSD-2-CLAUSE","BSD-3-CLAUSE","ISC","ZLIB","APACHE-2.0","GPL-2.0","GPL-3.0","LGPL-2.1","LGPL-3.0","MPL-2.0","CC0-1.0","UNLICENSE"}:
-  return {"repo":repo,"name":info.get("full_name"),"description":info.get("description"),"license":spdx or "Não identificada","approved":False,"releases":[]}
- dependencies=[]
+ # Legal status is informational only; the user decides whether to download/use the project.\n dependencies=[]
  try:
   manifest=http_json("https://api.github.com/repos/"+repo+"/contents/multigames.json")
   raw=base64.b64decode(manifest.get("content","")).decode("utf-8")
@@ -205,7 +203,7 @@ def safe_extract(archive:Path,dest:Path):
 def install_homebrew(req:InstallRequest):
  if sys.platform!="win32":raise HTTPException(400,"Instalação de ports nativa disponível no Windows.")
  meta=github_releases(req.repo)
- if not meta.get("approved"):raise HTTPException(400,"Licença não identificada ou não aprovada; instalação bloqueada.")
+ if not meta.get("releases"):raise HTTPException(400,"Nenhum release com pacote compatível foi encontrado.")
  if not meta.get("releases"):raise HTTPException(400,"Nenhum release com pacote compatível foi encontrado.")
  # Never silently select assets; user must choose a release asset through /install-asset.
  return {"ok":True,"repo":meta["repo"],"license":meta["license"],"releases":meta["releases"],"message":"Selecione o pacote do release para continuar."}
@@ -214,7 +212,7 @@ class AssetInstall(BaseModel):
 @app.post("/api/homebrew/install-asset")
 def install_asset(req:AssetInstall):
  meta=github_releases(req.repo)
- if not meta.get("approved"):raise HTTPException(400,"Licença não aprovada.")
+ 
  allowed={a["url"] for rel in meta["releases"] for a in rel["assets"]}
  if req.asset_url not in allowed:raise HTTPException(400,"Download não pertence aos releases validados deste repositório.")
  parsed=urllib.parse.urlparse(req.asset_url)
@@ -232,6 +230,73 @@ def install_asset(req:AssetInstall):
  game={"id":"hb-"+slug,"title":req.title or meta["name"],"consoleId":req.console,"file":str(archive),"install_dir":str(folder),"type":"homebrew-package","repo":req.repo,"license":meta["license"],"sha256":digest,"emulator_id":req.emulator_id,"installed":True}
  items=[g for g in games() if g.get("id")!=game["id"]]+[game];write_json(GAME_FILE,items)
  return {"ok":True,"game":game,"sha256":digest,"message":"Pacote baixado, SHA-256 calculado e ZIP extraído. Selecione o executável/ROM principal na pasta instalada para concluir a configuração."}
+class UrlDownload(BaseModel):
+ url:str; title:Optional[str]=None; console:str; emulator_id:Optional[str]=None
+
+def _validate_public_https(url:str):
+ parsed=urllib.parse.urlparse(url)
+ if parsed.scheme!="https" or not parsed.hostname or parsed.username or parsed.password:
+  raise HTTPException(400,"Informe um link HTTPS público válido.")
+ host=parsed.hostname.lower()
+ if host in {"localhost"} or host.endswith((".localhost",".local")):
+  raise HTTPException(400,"O link precisa apontar para um host público.")
+ try: addresses={x[4][0] for x in socket.getaddrinfo(host,None)}
+ except OSError: raise HTTPException(400,"Não foi possível resolver o host do link.")
+ for addr in addresses:
+  ip=ipaddress.ip_address(addr.split("%")[0])
+  if not ip.is_global:raise HTTPException(400,"Links para endereços de rede privada/local não são aceitos.")
+ return parsed
+
+def _download_public(url:str,dest:Path,max_bytes:int=1_500_000_000):
+ parsed=_validate_public_https(url)
+ req=urllib.request.Request(url,headers={"User-Agent":"MultiGames-Launcher/0.5","Accept":"*/*"})
+ try:
+  with urllib.request.urlopen(req,timeout=45) as response:
+   final=_validate_public_https(response.geturl())
+   length=response.headers.get("Content-Length")
+   if length and int(length)>max_bytes:raise HTTPException(413,"Arquivo excede o limite de 1,5 GB.")
+   total=0
+   with dest.open("wb") as out:
+    while True:
+     chunk=response.read(1024*1024)
+     if not chunk:break
+     total+=len(chunk)
+     if total>max_bytes:raise HTTPException(413,"Arquivo excede o limite de 1,5 GB.")
+     out.write(chunk)
+  if total==0:raise HTTPException(400,"O link retornou um arquivo vazio.")
+  return total
+ except HTTPException:raise
+ except Exception as e:raise HTTPException(502,"Falha ao baixar o link informado: "+str(e))
+
+@app.post("/api/homebrew/download-url")
+def download_rom_url(req:UrlDownload):
+ if sys.platform!="win32":raise HTTPException(400,"Download e configuração local disponíveis no Companion Windows.")
+ _validate_public_https(req.url)
+ parsed=urllib.parse.urlparse(req.url)
+ filename=Path(urllib.parse.unquote(parsed.path)).name or "download"
+ ext=Path(filename).suffix.lower()
+ slug=re.sub(r"[^A-Za-z0-9_.-]+","-",Path(filename).stem or req.title or "rom")[:70] or "rom"
+ game_id="url-"+hashlib.sha256(req.url.encode()).hexdigest()[:14]
+ folder=LIBRARY/game_id;folder.mkdir(parents=True,exist_ok=True)
+ archive=folder/filename
+ size=_download_public(req.url,archive)
+ digest=hashlib.sha256(archive.read_bytes()).hexdigest()
+ launch_file=archive
+ if ext==".zip":
+  safe_extract(archive,folder)
+  manifest=MANIFESTS.get("consoles",{}).get(req.console,{})
+  allowed=set(manifest.get("extensions",[]))
+  candidates=[p for p in folder.rglob("*") if p.is_file() and p!=archive and (not allowed or p.suffix.lower() in allowed)]
+  candidates.sort(key=lambda p:(p.suffix.lower() not in allowed, len(p.parts), p.name.lower()))
+  if len(candidates)==1:launch_file=candidates[0]
+  elif candidates:launch_file=None
+ elif ext not in set(MANIFESTS.get("consoles",{}).get(req.console,{}).get("extensions",[])):
+  # Preserve unknown extensions for user-selected ports/homebrew packages.
+  launch_file=archive
+ game={"id":game_id,"title":req.title or slug,"consoleId":req.console,"file":str(launch_file or folder),"install_dir":str(folder),"type":"rom" if launch_file and launch_file.suffix.lower()!=".exe" else ("native" if launch_file else "needs_configuration"),"executable":str(launch_file) if launch_file and launch_file.suffix.lower()==".exe" else None,"emulator_id":req.emulator_id,"source_url":req.url,"sha256":digest,"download_bytes":size,"installed":True,"needs_configuration":launch_file is None}
+ items=[g for g in games() if g.get("id")!=game_id]+[game];write_json(GAME_FILE,items)
+ return {"ok":True,"game":game,"sha256":digest,"bytes":size,"message":"Download concluído e jogo registrado na biblioteca." if launch_file else "Download e extração concluídos. Há mais de um arquivo compatível; escolha o arquivo principal para configurar.","needs_configuration":launch_file is None,"folder":str(folder)}
+
 class ConfigureGame(BaseModel):
  game_id:str; launch_file:str; emulator_id:Optional[str]=None; native:bool=False
 @app.post("/api/games/configure")
