@@ -113,6 +113,15 @@ def pick_file(kind:str="game"):
   root.destroy()
   return {"path":value or ""}
  except Exception as e:raise HTTPException(500,"Não foi possível abrir o seletor nativo: "+str(e))
+class ImportGame(BaseModel):
+ id:str; title:str; consoleId:str; file:str; emulator_id:Optional[str]=None
+@app.post("/api/games/import")
+def import_game(req:ImportGame):
+ path=Path(req.file).resolve()
+ if not path.is_file():raise HTTPException(404,"Arquivo não encontrado.")
+ native=path.suffix.lower()==".exe"
+ game={"id":req.id,"title":req.title,"consoleId":req.consoleId,"file":str(path),"type":"native" if native else "rom","executable":str(path) if native else None,"emulator_id":req.emulator_id,"installed":True}
+ items=[g for g in games() if g.get("id")!=game["id"]]+[game];write_json(GAME_FILE,items);return {"ok":True,"game":game}
 @app.get("/api/games")
 def library():return {"items":games()}
 @app.post("/api/games/associate")
