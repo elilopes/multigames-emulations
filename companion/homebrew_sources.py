@@ -42,7 +42,7 @@ def search_pdroms(query: str, console: str):
     parser=_Links(); parser.feed(html); out=[]
     for href,title in parser.items:
         link=_normalise(base,href)
-        if link and "pdroms.de" in urllib.parse.urlparse(link).netloc and title and link.rstrip("/") != base.rstrip("/"):
+        if link and urllib.parse.urlparse(link).netloc.lower() in {"pdroms.de","www.pdroms.de"} and title and link.rstrip("/") != base.rstrip("/"):
             if any(x in link.lower() for x in ("/category/","/tag/","?s=")): continue
             out.append(_result("PDRoms",title,link,console))
     return _dedupe(out,8)
@@ -68,7 +68,7 @@ def search_smspower(query: str, console: str):
     parser=_Links(); parser.feed(html); out=[]
     for href,title in parser.items:
         link=_normalise(base,href)
-        if link and urllib.parse.urlparse(link).netloc.lower().endswith("smspower.org") and title:
+        if link and urllib.parse.urlparse(link).netloc.lower() in {"smspower.org","www.smspower.org"} and title:
             if "search" in link.lower() or "login" in link.lower(): continue
             out.append(_result("SMS Power!",title,link,console))
     return _dedupe(out,8)
