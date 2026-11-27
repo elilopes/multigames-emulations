@@ -222,7 +222,7 @@ def install_asset(req:AssetInstall):
  archive=folder/Path(parsed.path).name
  try:
   urllib.request.urlretrieve(req.asset_url,archive)
-  digest=hashlib.sha256(archive.read_bytes()).hexdigest()
+  digest=_sha256_file(archive)
   if archive.suffix.lower()==".zip":safe_extract(archive,folder)
   else:raise HTTPException(400,"Por segurança, nesta versão somente pacotes ZIP são extraídos automaticamente.")
  except HTTPException:raise
@@ -247,12 +247,24 @@ def _validate_public_https(url:str):
   if not ip.is_global:raise HTTPException(400,"Links para endereços de rede privada/local não são aceitos.")
  return parsed
 
+class _PublicRedirect(urllib.request.HTTPRedirectHandler):
+ def redirect_request(self,req,fp,code,msg,headers,newurl):
+  _validate_public_https(newurl)
+  return super().redirect_request(req,fp,code,msg,headers,newurl)
+
+def _sha256_file(path:Path):
+ digest=hashlib.sha256()
+ with path.open("rb") as stream:
+  for chunk in iter(lambda:stream.read(1024*1024),b""):digest.update(chunk)
+ return digest.hexdigest()
+
 def _download_public(url:str,dest:Path,max_bytes:int=1_500_000_000):
- parsed=_validate_public_https(url)
+ _validate_public_https(url)
  req=urllib.request.Request(url,headers={"User-Agent":"MultiGames-Launcher/0.5","Accept":"*/*"})
  try:
-  with urllib.request.urlopen(req,timeout=45) as response:
-   final=_validate_public_https(response.geturl())
+  opener=urllib.request.build_opener(_PublicRedirect())
+  with opener.open(req,timeout=45) as response:
+   _validate_public_https(response.geturl())
    length=response.headers.get("Content-Length")
    if length and int(length)>max_bytes:raise HTTPException(413,"Arquivo excede o limite de 1,5 GB.")
    total=0
