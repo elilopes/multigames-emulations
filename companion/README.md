@@ -10,21 +10,32 @@ Python 3.10+ on Windows. Run `run-windows.bat`; API binds only to loopback at `1
 - Launch installed library entry: `POST /api/games/launch`
 - Unified discovery across GitHub, PDRoms, itch.io and SMS Power: `GET /api/homebrew/search?console=nes&q=...`
 - Console installation manifest: `GET /api/homebrew/manifest?console=nes` or `console=all`
-- Inspect GitHub release assets and declared license: `GET /api/homebrew/releases?repo=owner/name`
-- Download/install approved GitHub ZIP release: `POST /api/homebrew/install-asset`
-- Select the main ROM/executable after extraction: `POST /api/games/configure`
+- Download a direct user-supplied HTTPS file URL: `POST /api/homebrew/download-url` with `url`, `console`, optional `title` and `emulator_id`
+- Inspect GitHub releases and declared license: `GET /api/homebrew/releases?repo=owner/name`
+- Download/install a selected GitHub release ZIP: `POST /api/homebrew/install-asset`
+- Select/configure the main ROM or executable: `POST /api/games/configure`
+
+## User-provided ROM/download links
+The Downloads & Ports screen accepts a direct HTTPS file URL. The Companion downloads the file into the local MultiGames library, calculates SHA-256, extracts ZIP archives safely, reads the selected console manifest, and registers the game. If a ZIP contains one recognizable launch file, it is selected automatically; if it contains multiple candidates, the native file picker asks the user to choose. Associate an emulator profile with the imported ROM before launching it.
+
+The URL downloader supports direct files and ZIP archives up to 1.5 GB. It follows HTTPS redirects only after validating each target as a public host, rejects localhost/private-network destinations, and uses bounded streaming downloads. This network validation is a local-service security measure against SSRF; it is not a copyright/license filter. Other archive formats may be stored but are not automatically extracted.
+
+## Legal notice and user responsibility
+The UI displays a notice that console/game trademarks and content, ROMs, BIOS/firmware and emulator software may be subject to copyright, trademark, license terms and local law. The launcher does not make a legal determination for the user. The user chooses what to download, install and use and is responsible for verifying rights and applicable law. License metadata is displayed as information only: **it does not block a user-selected download or installation**. This does not grant rights to any content.
 
 ## Source adapters
-- **GitHub**: repository search plus release inspection. Automated ZIP installation is limited to inspected releases with an SPDX license on the allowlist.
-- **PDRoms**: search adapter returns official project pages; no direct download automation.
-- **itch.io**: search adapter returns official game/project pages; creators control downloads and distribution terms, so installation remains manual.
-- **SMS Power!**: search adapter returns official pages; download automation is not assumed.
-- **Additional sources** can be added as isolated adapters in `homebrew_sources.py`. An adapter must return a canonical HTTPS page URL and must not fabricate a direct asset URL.
-
-Third-party HTML layouts can change or block automated search. A source returning no results is not proof that it has no compatible projects; open its official website and search manually.
+- **GitHub**: repository search plus release inspection.
+- **PDRoms**: search adapter returns official project pages.
+- **itch.io**: search adapter returns official game/project pages.
+- **SMS Power!**: search adapter returns official pages.
+Third-party HTML layouts can change or block automated search. Search results are discovery metadata, not a safety or licensing certification.
 
 ## Console manifests
-`console_manifests.json` defines console IDs, content types, accepted extensions, archive formats, emulator profile IDs, launch modes and installation notes. The API returns the manifest to the frontend/installer. The user must select the launch file after extraction; the manifest never guesses an executable or ROM.
+`console_manifests.json` defines console IDs, content types, accepted extensions, archive formats, emulator profile IDs, launch modes and installation notes. The API returns the manifest to the frontend/installer.
 
-## Safety and current scope
-Search results are discovery metadata, not a safety or licensing certification. Only GitHub release ZIP assets from an inspected repository can currently be installed automatically, subject to the existing SPDX allowlist. A license declaration does not prove binary safety or that every asset is redistributable. SHA-256 is calculated for audit but is not compared with a publisher checksum. ZIP extraction rejects path traversal and enforces per-file limits. No BIOS, proprietary firmware, commercial ROMs or license keys are downloaded. No third-party source is scraped for hidden/direct download links.
+## Technical safeguards and scope
+- Direct URL downloads require HTTPS and a publicly routable destination; redirects are checked too. This prevents the local Companion from being used to fetch localhost/private-network resources.
+- Downloads are streamed and capped at 1.5 GB. ZIP extraction rejects path traversal and limits each extracted file to 1 GB.
+- SHA-256 is calculated for audit; it is not proof of publisher authenticity.
+- The launcher does not supply commercial ROMs, BIOS, proprietary firmware or license keys.
+- Automatic third-party source-page downloads are not inferred. Use a direct file URL when the publisher provides one.
