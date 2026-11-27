@@ -1,20 +1,16 @@
 # MultiGames Windows Companion
+Python 3.10+ on Windows. Run `run-windows.bat`; API binds only to loopback at `127.0.0.1:47831`.
 
-Local-only FastAPI service used by the React launcher. Python 3.10+ and Windows are required for automatic emulator installation.
+## API
+- Native file picker: `GET /api/files/pick?kind=game|executable|folder`
+- Emulator discovery/catalog/profiles: `/api/emulators/*`
+- Persistent game library: `GET /api/games`
+- Per-game emulator association: `POST /api/games/associate`
+- Launch installed library entry: `POST /api/games/launch`
+- Search online projects by console: `GET /api/homebrew/search?console=nes`
+- Inspect GitHub release assets and declared license: `GET /api/homebrew/releases?repo=owner/name`
+- Download/install ZIP release: `POST /api/homebrew/install-asset`
+- Select the main ROM/executable after extraction: `POST /api/games/configure`
 
-## Start
-Double-click `run-windows.bat`. It creates a virtual environment, installs requirements and starts the API at `http://127.0.0.1:47831`.
-
-## Implemented endpoints
-- `GET /api/health`
-- `GET /api/emulators/detect` — checks common install locations.
-- `GET /api/emulators/catalog` — catalog with installed state.
-- `GET/POST /api/emulators/profiles`, `DELETE /api/emulators/profiles/{id}`
-- `POST /api/emulators/install` — invokes winget after an explicit UI action.
-- `POST /api/games/launch` — starts the configured executable without shell interpolation.
-- `GET /api/catalog/homebrew` — discovery links; no files are mirrored by this API.
-
-Profiles and game metadata are stored under `%LOCALAPPDATA%\\MultiGames`. The service binds only to loopback. It does not download commercial ROMs, BIOS files, firmware, or copyrighted assets. Emulator package identifiers and CLI flags can change; verify the package source and arguments before production release.
-
-## Current limitations
-Detection covers common paths, not every portable/custom installation or every registry layout. The catalog uses winget package IDs. Installers may show their own prompts and licensing screens. Homebrew links are discovery-only and each item needs an individual rights review. Android companion support is future work.
+## Safety and current scope
+Search is based on GitHub repository metadata and declared SPDX license. Only a conservative allowlist of open-source licenses is accepted for automated installation. A license declaration is not legal advice and does not establish that a particular binary is safe. The download endpoint only accepts release assets from the inspected repository and HTTPS github.com URLs. SHA-256 is calculated and stored for audit; it is not compared against a publisher-provided checksum yet. ZIP extraction rejects path traversal. No silent dependency installation is performed: there is no reliable generic way to infer project-specific runtimes/dependencies from arbitrary archives. Curated dependency manifests and publisher checksums are the next hardening step. User must choose the main ROM or executable after extraction. BIOS, proprietary firmware and commercial ROMs are never downloaded.
