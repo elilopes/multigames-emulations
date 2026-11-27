@@ -1,0 +1,9 @@
+[
+  {"id":"retroarch","name":"RetroArch","platforms":["NES","SNES","Mega Drive","Game Boy","Arcade"],"winget_id":"Libretro.RetroArch","website":"https://www.retroarch.com/","args":"-L {core} {rom}","description":"Multi-sistema com cores Libretro."},
+  {"id":"duckstation","name":"DuckStation","platforms":["PlayStation"],"winget_id":"Stenzek.DuckStation","website":"https://duckstation.org/","args":"-batch -fullscreen {rom}","description":"Emulador de PlayStation."},
+  {"id":"pcsx2","name":"PCSX2","platforms":["PlayStation 2"],"winget_id":"PCSX2.PCSX2","website":"https://pcsx2.net/","args":"-fullscreen {rom}","description":"Emulador de PlayStation 2."},
+  {"id":"ppsspp","name":"PPSSPP","platforms":["PSP"],"winget_id":"PPSSPP.PPSSPP","website":"https://www.ppsspp.org/","args":"{rom}","description":"Emulador de PSP."},
+  {"id":"dolphin","name":"Dolphin","platforms":["GameCube","Wii"],"winget_id":"DolphinEmu.Dolphin","website":"https://dolphin-emu.org/","args":"-e {rom}","description":"Emulador de GameCube e Wii."},
+  {"id":"rpcs3","name":"RPCS3","platforms":["PlayStation 3"],"winget_id":"RPCS3.RPCS3","website":"https://rpcs3.net/","args":"{rom}","description":"Emulador experimental de PlayStation 3."},
+  {"id":"mame","name":"MAME","platforms":["Arcade"],"winget_id":" mamedev.MAME","website":"https://www.mamedev.org/","args":"{rom}","description":"Emulador de máquinas arcade."}
+]
