@@ -39,3 +39,16 @@ Third-party HTML layouts can change or block automated search. Search results ar
 - SHA-256 is calculated for audit; it is not proof of publisher authenticity.
 - The launcher does not supply commercial ROMs, BIOS, proprietary firmware or license keys.
 - Automatic third-party source-page downloads are not inferred. Use a direct file URL when the publisher provides one.
+
+
+## Universal Runner system (initial foundation)
+
+Runner means a managed execution engine or workflow tool. The registry can describe emulator engines, native ports, homebrew packages, compatibility layers, translation/patch tools and utility tools. The initial API stores user-defined Runner profiles in `%LOCALAPPDATA%\\MultiGames\\runners.json`.
+
+- `GET /api/runners`: list custom Runner records and detected emulator profiles.
+- `POST /api/runners`: add/update a Runner (`id`, `name`, `runner_type`, `platforms`, `executable`, `args`, optional `source_url`, `notes`, `enabled`, `install_dir`).
+- `DELETE /api/runners/{runner_id}`: remove a custom Runner record.
+- Supported categories: `emulator`, `port`, `homebrew`, `compatibility`, `translation`, `utility`.
+- Launch placeholders are metadata only at this stage; this commit does not yet route every game/workflow through the unified Runner dispatcher or provide UI management controls.
+
+`runner_catalog.json` is a starter catalog/schema guide, not an automatic downloader. The next implementation layer should add UI CRUD, per-game Runner selection, launch dispatch and lifecycle/status monitoring.
