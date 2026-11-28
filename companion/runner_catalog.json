@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "description": "Universal Runner metadata catalog for MultiGames",
+  "types": ["emulator", "port", "homebrew", "compatibility", "translation", "utility"],
+  "entries": [
+    {"id":"retroarch","name":"RetroArch / Libretro","type":"emulator","platforms":["NES","SNES","Mega Drive","Game Boy","Arcade"],"launch_args":"-L {core} {rom}","capabilities":["core-based","profiles"]},
+    {"id":"native-port","name":"Native Port","type":"port","platforms":["Windows"],"launch_args":"{rom}","capabilities":["direct-launch"]},
+    {"id":"homebrew-package","name":"Homebrew Package","type":"homebrew","platforms":["multiple"],"launch_args":"{rom}","capabilities":["package-discovery","manual-configuration"]},
+    {"id":"compat-layer","name":"Compatibility Layer (custom)","type":"compatibility","platforms":["Windows"],"launch_args":"{rom}","capabilities":["user-defined-runner"]},
+    {"id":"translation-tool","name":"Translation / Patch Tool (custom)","type":"translation","platforms":["multiple"],"launch_args":"{rom}","capabilities":["user-defined-runner","patch-workflow"]},
+    {"id":"utility-runner","name":"Utility Tool (custom)","type":"utility","platforms":["multiple"],"launch_args":"","capabilities":["user-defined-runner"]}
+  ],
+  "variables": {"rom":"game/content path","core":"core/module path"},
+  "security_notes": ["Custom runner executable paths and arguments are user-configured.","Launch uses process argument lists, not shell command interpolation.","Metadata catalog does not install or certify third-party software."]
+}
