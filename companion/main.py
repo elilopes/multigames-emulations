@@ -16,6 +16,27 @@ PROFILE_FILE=DATA/"emulators.json"; GAME_FILE=DATA/"games.json"; CATALOG=json.lo
 app=FastAPI(title="MultiGames Windows Companion",version="0.4.0")
 app.add_middleware(CORSMiddleware,allow_origins=["http://localhost:5173","http://127.0.0.1:5173"],allow_methods=["*"],allow_headers=["*"])
 
+
+# Universal Runner registry: runners are engines/tools with explicit execution metadata.
+RUNNER_FILE=DATA/"runners.json"
+RUNNER_TYPES={"emulator","port","homebrew","compatibility","translation","utility"}
+def runners():return read_json(RUNNER_FILE,[])
+class RunnerRecord(BaseModel):
+ id:str; name:str; runner_type:str; platforms:list[str]=[]; executable:str=""; args:str="{rom}"; source_url:Optional[str]=None; notes:str=""; enabled:bool=True; install_dir:Optional[str]=None
+class RunnerDelete(BaseModel): id:str
+@app.get("/api/runners")
+def runner_registry():
+ return {"items":runners(),"types":sorted(RUNNER_TYPES),"built_in_emulators":detect_installed()}
+@app.post("/api/runners")
+def add_runner(req:RunnerRecord):
+ if req.runner_type not in RUNNER_TYPES:raise HTTPException(400,"Tipo de Runner inválido.")
+ if req.executable and not Path(req.executable).is_file():raise HTTPException(400,"Executável do Runner não encontrado.")
+ items=[x for x in runners() if x.get("id")!=req.id]+[req.model_dump()]
+ write_json(RUNNER_FILE,items);return {"ok":True,"items":items}
+@app.delete("/api/runners/{runner_id}")
+def remove_runner(runner_id:str):
+ write_json(RUNNER_FILE,[x for x in runners() if x.get("id")!=runner_id]);return {"ok":True}
+
 class Profile(BaseModel):
  id:str; name:str; platform:str; core:str=""; executable:str; args:str="{rom}"
 class InstallRequest(BaseModel):
