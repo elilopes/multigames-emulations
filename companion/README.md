@@ -99,3 +99,16 @@ The Integration Hub now talks to the Windows Companion at `127.0.0.1:47831/api/i
 Run `companion/run-windows.bat` again after updating. It installs `pypresence`, `obsws-python` and `keyring` from `requirements.txt`. Use Windows Credential Manager for secret storage. If keyring has no usable OS backend, saving API keys/passwords fails closed rather than writing them in plaintext to the integration JSON file.
 
 The Companion binds to loopback only. Do not expose this local API to the public internet. The UI reports the state of the local Discord/OBS connections; web services are marked available rather than falsely reported as authenticated.
+
+
+## OAuth 2.0: Google Meet, YouTube Live and Twitch
+
+The Companion exposes a local OAuth callback on `http://127.0.0.1:47831/api/integrations/oauth/{google|twitch}/callback`. Register the exact callback URI shown by the Integration Hub in each provider's developer console. Use a Google OAuth **Web application** client (not a browser-embedded client) and enable Google Meet API + YouTube Data API v3. For Twitch, register the same redirect URL in the Twitch Developer Console.
+
+Client secrets and access/refresh tokens are stored in Windows Credential Manager through `keyring`; only public client IDs are stored in `integrations.json`. OAuth state is random, short-lived and single-use. The callback is bound to loopback only. Reconnect if a provider revokes access or no refresh token was issued.
+
+- Google OAuth scopes include OpenID/profile, Meet created-space + conference read access, and YouTube account management. This is a broad consent because one Google account powers both Meet and YouTube features.
+- Meet: `POST /api/integrations/meet/spaces`, `GET /meet/conferences`, `GET /meet/spaces/{space_id}`, and `POST /meet/spaces/{space_id}/end`.
+- YouTube Live: `GET/POST /youtube/broadcasts`, `GET /youtube/streams`, `POST /youtube/bind`, `POST /youtube/transition`, and `DELETE /youtube/broadcasts/{id}`. Creating/transitioning broadcasts is subject to channel eligibility, API quota and Google project verification.
+- Twitch: `GET /twitch/me`, `GET /twitch/channel`, `PATCH /twitch/channel`, `GET /twitch/streams`, `POST /twitch/markers`, and `POST /twitch/commercial`. Twitch API changes channel metadata and broadcaster features; it does not encode or start sending video. Use OBS to start/stop the actual stream.
+- YouTube stream keys are not exposed by this UI. Configure the stream destination securely in OBS/YouTube Studio. OBS WebSocket remains the encoder control plane.
