@@ -264,7 +264,9 @@ def runner_associate(req:RunnerAssociation):
  items=games();g=next((x for x in items if x.get("id")==req.game_id),None)
  if not g:raise HTTPException(404,"Jogo não encontrado.")
  if not any(x.get("id")==req.runner_id for x in runner_options()["items"]):raise HTTPException(404,"Runner/perfil não encontrado.")
- if req.runner_id:g["runner_id"]=req.runner_id\n else:g.pop("runner_id",None)\n write_json(GAME_FILE,items);return {"ok":True,"game":g}
+ if req.runner_id:g["runner_id"]=req.runner_id
+ else:g.pop("runner_id",None)
+ write_json(GAME_FILE,items);return {"ok":True,"game":g}
 @app.post("/api/games/launch-runner")
 def launch_runner_game(req:LaunchRequest):
  g=next((x for x in games() if x.get("id")==req.game_id),None)
