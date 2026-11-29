@@ -103,7 +103,7 @@ def _api(provider: str, url: str, method="GET", data=None, params=None):
     if provider == "twitch":
         _, client_id, _ = _provider_config(provider)
         headers["Client-Id"] = client_id
-    return _request(url, method, data, headers)
+    return _request(url, method, json.dumps(data) if data is not None else None, {**headers, "Content-Type": "application/json"})
 
 class OAuthConfig(BaseModel):
     client_id: str = Field(min_length=5, max_length=256)
