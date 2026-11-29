@@ -42,7 +42,7 @@ export default function IntegrationHub(){
  const authorizeOAuth=async(provider:'google'|'twitch')=>{const popup=window.open('about:blank','_blank');const r=await run('/oauth/'+provider+'/authorize');if(r?.authorization_url&&popup)popup.location.href=r.authorization_url;else if(popup)popup.close()};
  const createMeet=async()=>{const r=await run('/meet/spaces',{access_type:'OPEN'});if(r?.space)setMeetSpace(r.space)};
  const loadMeet=async()=>{const r=await run('/meet/conferences');if(r)setMeetRecords(r.conferenceRecords||[])};
- const endMeet=(name:string)=>run('/meet/spaces/'+encodeURIComponent(name.replace(/^spaces\\//,''))+'/end',{});
+ const endMeet=(name:string)=>run('/meet/spaces/'+encodeURIComponent(name.replace('spaces/',''))+'/end',{});
  const loadYouTube=async()=>{const [b,s]=await Promise.all([run('/youtube/broadcasts'),run('/youtube/streams')]);if(b)setYtBroadcasts(b.items||[]);if(s)setYtStreams(s.items||[])};
  const createYouTube=async()=>{const r=await run('/youtube/broadcasts',{title:ytTitle,description:ytDescription,privacy_status:ytPrivacy});if(r?.id){setYtBroadcastId(r.id);await loadYouTube()}};
  const bindYouTube=()=>run('/youtube/bind',{broadcast_id:ytBroadcastId,stream_id:ytStreamId});
