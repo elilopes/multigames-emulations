@@ -74,3 +74,28 @@ Runner means a managed execution engine or workflow tool. The registry can descr
 The React application includes an Integrations page with official web entry points for Discord, Google Meet, Microsoft Teams, Zoom, Steam, Parsec, Moonlight, Sunshine, OBS Studio, Twitch, YouTube Live, RetroAchievements, GitHub and itch.io. Users can also save custom HTTPS shortcuts in browser local storage.
 
 This first phase is a platform launcher/discovery hub, not a claim of authenticated API integration. OAuth account linking, Discord Rich Presence/voice channel automation, Meet meeting creation, OBS control, Steam presence/invites and cross-platform friend/session synchronization require official APIs, app registrations, scopes, user consent and (for privileged secrets) a secure backend. Do not place client secrets or bot tokens in the React frontend. Recommended next integrations: Discord Rich Presence via a small local Companion bridge; Steamworks/Steam networking only where supported by the game and SDK terms; OBS WebSocket with explicit local opt-in; then OAuth-based account linking for providers that expose suitable APIs.
+
+
+## Native platform integrations (v0.5)
+
+The Integration Hub now talks to the Windows Companion at `127.0.0.1:47831/api/integrations`.
+
+- Discord Rich Presence: configure a Discord Developer Application ID, connect to the running Discord desktop client, publish custom details/state, and automatically update presence when a MultiGames Runner starts a game. The Discord application ID is public; the Companion does not require a bot token.
+- OBS Studio: configure OBS WebSocket v5 host/port/password, connect, list scenes, switch the program scene, start/stop recording, and start/stop streaming. Enable the WebSocket server in OBS first. The password is stored through the OS credential vault using Python keyring, not in React/localStorage.
+- Steam, Parsec, Sunshine and Moonlight: optionally register local executable paths in the Integration Hub and launch those applications. Without a configured executable, the official website is opened.
+- Google Meet, Twitch and YouTube Studio: official web destinations are available. Automated account actions and stream creation are not enabled; those require provider OAuth, scopes and account-specific API setup.
+- RetroAchievements: save username/API key and query the account summary. The API key is stored using keyring. In-emulator achievement unlocking still depends on a supported emulator/core and is not implemented by this account-profile endpoint.
+
+### Integration API endpoints
+
+- `GET /api/integrations/catalog`, `GET /api/integrations/status`
+- `POST /api/integrations/discord/configure`, `/discord/connect`, `/discord/presence`, `/discord/disconnect`
+- `POST /api/integrations/obs/configure`, `/obs/connect`, `/obs/action/{start-recording|stop-recording|start-stream|stop-stream}`, `/obs/scene`; `GET /obs/scenes`
+- `POST /api/integrations/{steam|parsec|sunshine|moonlight}/configure` and `POST /api/integrations/launch`
+- `POST /api/integrations/retroachievements/configure`, `GET /api/integrations/retroachievements/profile`
+
+### Local setup
+
+Run `companion/run-windows.bat` again after updating. It installs `pypresence`, `obsws-python` and `keyring` from `requirements.txt`. Use Windows Credential Manager for secret storage. If keyring has no usable OS backend, saving API keys/passwords fails closed rather than writing them in plaintext to the integration JSON file.
+
+The Companion binds to loopback only. Do not expose this local API to the public internet. The UI reports the state of the local Discord/OBS connections; web services are marked available rather than falsely reported as authenticated.
