@@ -71,7 +71,7 @@ def runner_dispatch(req:RunnerDispatch):
  except ValueError:raise HTTPException(400,"Argumentos inválidos no Runner.")
  vals={"{rom}":str(path),"{game}":str(path),"{platform}":req.platform,"{runner_dir}":str(Path(runner.get("install_dir") or exe.parent).resolve())}
  args=[a.replace("{rom}",vals["{rom}"]).replace("{game}",vals["{game}"]).replace("{platform}",vals["{platform}"]).replace("{runner_dir}",vals["{runner_dir}"]) for a in args]+req.extra_args
- try:tracked_spawn([str(exe),*args],Path(runner.get("install_dir") or exe.parent).resolve(),{"runner_id":runner["id"],"runner_name":runner.get("name"),"game_path":str(path),"platform":req.platform})
+ try:tracked_spawn([str(exe),*args],Path(runner.get("install_dir") or exe.parent).resolve(),{"runner_id":runner["id"],"runner_name":runner.get("name"),"game_path":str(path),"platform":req.platform,"fallback_candidates":req.fallback_candidates})
  except Exception as e:raise HTTPException(500,"Falha ao iniciar Runner: "+str(e))
  return {"ok":True,"runner_id":runner["id"],"runner_name":runner.get("name"),"message":"Runner iniciado."}
 @app.get("/api/runners/catalog")
@@ -240,10 +240,30 @@ def ranked_runner_options(platform,game):
   if x.get("detected"):score+=25
   scored.append((score,x))
  return [x for _,x in sorted(scored,key=lambda z:z[0],reverse=True)]
-def launch_option(x,path,platform):
+def handle_runner_failure(row,reason):
+ metadata=row.get("metadata",{})
+ candidates=metadata.get("fallback_candidates") or []
+ if not candidates:return
+ next_runner=candidates[0]
+ remaining=candidates[1:]
+ try:
+  result=launch_option(next_runner,metadata.get("game_path",""),metadata.get("platform",""),remaining)
+  SUPERVISOR._update(row["pid"],{"status":"failed_fallback_started","failure_reason":reason,"fallback_runner":next_runner.get("name") or next_runner.get("id"),"fallback_message":"Runner alternativo iniciado."})
+ except Exception as exc:
+  SUPERVISOR._update(row["pid"],{"status":"failed_no_fallback","failure_reason":reason,"fallback_error":str(exc)[:500]})
+SUPERVISOR.on_failure=handle_runner_failure
+def launch_option(x,path,platform,fallback_candidates=None):
  if x.get("source")=="custom" or any(r.get("id")==x.get("id") for r in runners()):
-  return runner_dispatch(RunnerDispatch(runner_id=x["id"],game_path=path,platform=platform))
- return launch_path(ProfileLaunch(game_path=path,platform=platform,emulator_id=x["id"]))
+  return runner_dispatch(RunnerDispatch(runner_id=x["id"],game_path=path,platform=platform,fallback_candidates=fallback_candidates or []))
+ emu=get_profile(x["id"])
+ if not emu:raise HTTPException(404,"Perfil de emulador não encontrado.")
+ import shlex
+ args=shlex.split(emu.get("args","{rom}"),posix=False)
+ resolved=str(Path(path).resolve())
+ args=[a.replace("{rom}",resolved).replace("{core}",emu.get("core","")) for a in args]
+ if not any(resolved in a for a in args):args.append(resolved)
+ tracked_spawn([emu["executable"],*args],Path(emu["executable"]).parent,{"runner_id":emu["id"],"runner_name":emu.get("name"),"game_path":resolved,"platform":platform,"fallback_candidates":fallback_candidates or []})
+ return {"ok":True,"message":"Runner iniciado e monitorado."}
 @app.post("/api/games/runner-associate")
 def runner_associate(req:RunnerAssociation):
  items=games();g=next((x for x in items if x.get("id")==req.game_id),None)
@@ -262,13 +282,14 @@ def launch_runner_game(req:LaunchRequest):
  choices=ranked_runner_options(platform,g)
  if not choices:raise HTTPException(400,"Nenhum Runner elegível configurado para esta plataforma.")
  errors=[]
- for x in choices:
+ for index,x in enumerate(choices):
+  remaining=choices[index+1:]
   try:
-   result=launch_option(x,path,platform)
-   return {"ok":True,"runner_id":x["id"],"runner_name":x.get("name"),"fallback_used":bool(errors),"attempted":len(errors)+1,"message":result.get("message","Runner iniciado.")}
+   result=launch_option(x,path,platform,remaining)
+   return {"ok":True,"runner_id":x["id"],"runner_name":x.get("name"),"fallback_used":False,"fallback_armed":bool(remaining),"attempted":index+1,"message":result.get("message","Runner iniciado e monitorado.")}
   except HTTPException as e:errors.append(x.get("name",x["id"])+": "+str(e.detail))
   except Exception as e:errors.append(x.get("name",x["id"])+": "+str(e))
- raise HTTPException(500,"Falha em todos os Runners elegíveis: "+" | ".join(errors))
+ raise HTTPException(500,"Falha ao iniciar os Runners elegíveis: "+" | ".join(errors))
 @app.get("/api/games")
 def library():return {"items":games()}
 @app.post("/api/games/associate")
