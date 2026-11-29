@@ -51,7 +51,7 @@ def runner_dispatch(req:RunnerDispatch):
  try:args=shlex.split(runner.get("args","{rom}"),posix=False)
  except ValueError:raise HTTPException(400,"Argumentos inválidos no Runner.")
  vals={"{rom}":str(path),"{game}":str(path),"{platform}":req.platform,"{runner_dir}":str(Path(runner.get("install_dir") or exe.parent).resolve())}
- args=[re.sub(r"\\{rom\\}|\\{game\\}|\\{platform\\}|\\{runner_dir\\}",lambda match:vals[match.group(0)],a) for a in args]+req.extra_args
+ args=[a.replace("{rom}",vals["{rom}"]).replace("{game}",vals["{game}"]).replace("{platform}",vals["{platform}"]).replace("{runner_dir}",vals["{runner_dir}"]) for a in args]+req.extra_args
  try:subprocess.Popen([str(exe),*args],cwd=str(Path(runner.get("install_dir") or exe.parent).resolve()),shell=False)
  except Exception as e:raise HTTPException(500,"Falha ao iniciar Runner: "+str(e))
  return {"ok":True,"runner_id":runner["id"],"runner_name":runner.get("name"),"message":"Runner iniciado."}
@@ -60,7 +60,21 @@ def runner_catalog():
  try:return json.loads((ROOT/"runner_catalog.json").read_text(encoding="utf-8"))
  except Exception:return {"types":sorted(RUNNER_TYPES),"entries":[]}
 
-@app.delete("/api/runners/{runner_id}")
+# Console defaults and per-game dispatch across custom Runners and emulator profiles.
+DEFAULT_RUNNERS_FILE=DATA/"runner_defaults.json"
+class RunnerDefault(BaseModel): platform:str; runner_id:str
+@app.get("/api/runners/options")
+def runner_options():
+ custom=[dict(x,source="custom") for x in runners()]
+ detected=[dict(x,source="emulator-profile") for x in detect_installed()+profiles() if x.get("executable")]
+ unique={x["id"]:x for x in detected};unique.update({x["id"]:x for x in custom})
+ return {"items":list(unique.values()),"defaults":read_json(DEFAULT_RUNNERS_FILE,{})}
+@app.post("/api/runners/default")
+def set_runner_default(req:RunnerDefault):
+ options=runner_options()["items"]
+ if not any(x.get("id")==req.runner_id for x in options):raise HTTPException(404,"Runner não encontrado.")
+ defaults=read_json(DEFAULT_RUNNERS_FILE,{});defaults[req.platform.lower()]=req.runner_id;write_json(DEFAULT_RUNNERS_FILE,defaults);return {"ok":True,"defaults":defaults}
+\n@app.delete("/api/runners/{runner_id}")
 def remove_runner(runner_id:str):
  write_json(RUNNER_FILE,[x for x in runners() if x.get("id")!=runner_id]);return {"ok":True}
 
