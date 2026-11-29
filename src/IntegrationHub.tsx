@@ -14,7 +14,7 @@ const fallback:Item[]=[
 {id:'retroachievements',name:'RetroAchievements',url:'https://retroachievements.org/',kind:'api',configured:false}
 ];
 const groups:Record<string,string>={discord:'Comunicação e presença',meet:'Comunicação e presença',obs:'Captura e transmissão',twitch:'Captura e transmissão',youtube:'Captura e transmissão',steam:'Jogos remotos e plataformas',parsec:'Jogos remotos e plataformas',sunshine:'Jogos remotos e plataformas',moonlight:'Jogos remotos e plataformas',retroachievements:'Conquistas e progresso'};
-async function call(path:string,body?:any){const response=await fetch(API+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.detail||'Falha na comunicação com o Companion.');return data}
+async function call(path:string,body?:any,method?:string){const response=await fetch(API+path,{method:method||(body?'POST':'GET'),headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.detail||'Falha na comunicação com o Companion.');return data}
 export default function IntegrationHub(){
  const [items,setItems]=useState<Item[]>(fallback),[status,setStatus]=useState<Record<string,any>>({}),[online,setOnline]=useState(false),[message,setMessage]=useState('');
  const [discordId,setDiscordId]=useState(''),[discordDetails,setDiscordDetails]=useState('Jogando pelo MultiGames'),[discordState,setDiscordState]=useState('');
@@ -29,7 +29,7 @@ export default function IntegrationHub(){
  const [query,setQuery]=useState(''),[customName,setCustomName]=useState(''),[customUrl,setCustomUrl]=useState(''),[custom,setCustom]=useState<Item[]>(()=>{try{return JSON.parse(localStorage.getItem('mg-integrations')||'[]')}catch{return[]}});
  const refresh=async()=>{try{const [catalog,s]=await Promise.all([call('/catalog'),call('/status')]);setItems(catalog.items||fallback);setStatus(s.items||{});setOnline(true)}catch(e:any){setOnline(false);setMessage(e.message+' Inicie companion/run-windows.bat no Windows.')}};
  useEffect(()=>{refresh()},[]);
- const run=async(path:string,body?:any)=>{try{const result=await call(path,body);setMessage(result.message||'Operação concluída.');await refresh();return result}catch(e:any){setMessage(e.message);return null}};
+ const run=async(path:string,body?:any,method?:string)=>{try{const result=await call(path,body,method);setMessage(result.message||'Operação concluída.');await refresh();return result}catch(e:any){setMessage(e.message);return null}};
  const launch=(id:string,url?:string)=>run('/launch',{platform:id,url});
  const configureDiscord=()=>run('/discord/configure',{application_id:discordId});
  const connectDiscord=()=>run('/discord/connect');
@@ -48,7 +48,7 @@ export default function IntegrationHub(){
  const bindYouTube=()=>run('/youtube/bind',{broadcast_id:ytBroadcastId,stream_id:ytStreamId});
  const transitionYouTube=(status:string)=>run('/youtube/transition',{broadcast_id:ytBroadcastId,status});
  const loadTwitch=async()=>{const [ch,s]=await Promise.all([run('/twitch/channel'),run('/twitch/streams')]);if(ch)setTwitchChannel(ch.data?.[0]||null);if(s)setTwitchStreams(s.data||[])};
- const updateTwitch=()=>run('/twitch/channel',{title:twitchTitle||undefined,game_id:twitchGameId||undefined});
+ const updateTwitch=()=>run('/twitch/channel',{title:twitchTitle||undefined,game_id:twitchGameId||undefined},'PATCH');
  const createTwitchMarker=()=>run('/twitch/markers',{description:twitchMarker});
  const twitchCommercial=()=>run('/twitch/commercial?length=30',{});
 
