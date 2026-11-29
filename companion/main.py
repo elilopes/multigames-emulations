@@ -35,6 +35,16 @@ def runner_processes():return {"items":process_snapshot()}
 def stop_runner_process(pid:int):
  if not SUPERVISOR.stop(pid):raise HTTPException(404,"Processo não pertence à sessão atual do Companion.")
  return {"ok":True,"pid":pid,"message":"Encerramento enviado ao Runner e aos processos descendentes."}
+@app.get("/api/runners/processes/{pid}/log")
+def runner_process_log(pid:int,lines:int=200):
+ row=next((x for x in process_snapshot() if x.get("pid")==pid),None)
+ if not row:raise HTTPException(404,"Registro do processo não encontrado.")
+ path=Path(row.get("log_file",""))
+ if not path.is_file():return {"pid":pid,"log_file":str(path),"content":""}
+ try:content="".join(path.read_text(encoding="utf-8",errors="replace").splitlines(keepends=True)[-max(1,min(lines,1000)):])
+ except OSError as exc:raise HTTPException(500,"Não foi possível ler o log: "+str(exc))
+ return {"pid":pid,"log_file":str(path),"content":content}
+
 
 # Universal Runner registry: runners are engines/tools with explicit execution metadata.
 RUNNER_FILE=DATA/"runners.json"
@@ -54,7 +64,7 @@ def add_runner(req:RunnerRecord):
  write_json(RUNNER_FILE,items);return {"ok":True,"items":items}
 # Universal Runner dispatcher shared by registered executable engines.
 class RunnerDispatch(BaseModel):
- runner_id:str; game_path:str; platform:str=""; extra_args:list[str]=[]
+ runner_id:str; game_path:str; platform:str=""; extra_args:list[str]=[]; fallback_candidates:list[dict]=[]
 @app.post("/api/runners/dispatch")
 def runner_dispatch(req:RunnerDispatch):
  path=Path(req.game_path).resolve()
