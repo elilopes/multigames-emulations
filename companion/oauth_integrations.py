@@ -55,7 +55,7 @@ def _request(url: str, method="GET", data=None, headers=None):
     h = {"Accept": "application/json", "User-Agent": "MultiGames/1.0"}
     if headers: h.update(headers)
     if data is not None:
-        body = urllib.parse.urlencode(data).encode() if isinstance(data, dict) else json.dumps(data).encode()
+        body = urllib.parse.urlencode(data).encode() if isinstance(data, dict) else (data.encode() if isinstance(data, str) else json.dumps(data).encode())
         if isinstance(data, dict): h.setdefault("Content-Type", "application/x-www-form-urlencoded")
         else: h.setdefault("Content-Type", "application/json")
     req = urllib.request.Request(url, data=body, headers=h, method=method)
