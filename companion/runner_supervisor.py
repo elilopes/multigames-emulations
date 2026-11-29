@@ -107,12 +107,23 @@ class RunnerSupervisor:
             psutil_proc.cpu_percent(interval=None)
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             pass
-        last_alive = time.time()
+        tracked_children = {}
         while True:
             elapsed = time.time() - started
             rc = proc.poll()
             descendants = self._descendants(pid) if rc is None else []
-            alive = rc is None or bool(descendants)
+            for child in descendants:
+                tracked_children[child.pid] = child
+            live_children = []
+            for child_pid, child in list(tracked_children.items()):
+                try:
+                    if child.is_running():
+                        live_children.append(child)
+                    else:
+                        tracked_children.pop(child_pid, None)
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    tracked_children.pop(child_pid, None)
+            alive = rc is None or bool(live_children)
             if not alive:
                 status = "failed" if elapsed < 90 else "exited"
                 self._update(pid, {"status": status, "exit_code": rc, "ended_at": datetime.now().astimezone().isoformat(), "health": "process_tree_exited"})
@@ -120,7 +131,7 @@ class RunnerSupervisor:
                 return
             try:
                 root = psutil.Process(pid)
-                procs = [root] + descendants if root.is_running() else descendants
+                procs = ([root] if root.is_running() else []) + live_children
                 cpu = 0.0; mem = 0
                 pids = []
                 for p in procs:
