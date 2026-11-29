@@ -47,8 +47,8 @@ Runner means a managed execution engine or workflow tool. The registry can descr
 
 - `GET /api/runners`: list custom Runner records and detected emulator profiles.
 - `POST /api/runners`: add/update a Runner (`id`, `name`, `runner_type`, `platforms`, `executable`, `args`, optional `source_url`, `notes`, `enabled`, `install_dir`).
-- `DELETE /api/runners/{runner_id}`: remove a custom Runner record.
+- `DELETE /api/runners/{runner_id}`: remove a custom Runner record.\n- `GET /api/runners/catalog`: runner type/catalog metadata.\n- `POST /api/runners/dispatch`: launch a configured executable Runner with a content path and platform.\n- `POST /api/games/runner-associate`: persist Runner association for a game (`game_id`, `runner_id`).\n- `POST /api/games/launch-runner`: launch a game through its assigned Runner.
 - Supported categories: `emulator`, `port`, `homebrew`, `compatibility`, `translation`, `utility`.
-- Launch placeholders are metadata only at this stage; this commit does not yet route every game/workflow through the unified Runner dispatcher or provide UI management controls.
+- The frontend includes a Runner management page for CRUD and direct dispatch. Per-game Runner association and `launch-runner` endpoints are available, but the main library's existing launch button is not yet fully switched to use them; console-level automatic selection and lifecycle monitoring remain future integration work. Dispatch supports `{rom}`, `{game}`, `{platform}`, and `{runner_dir}`. It uses subprocess argument arrays and `shell=False`.
 
 `runner_catalog.json` is a starter catalog/schema guide, not an automatic downloader. The next implementation layer should add UI CRUD, per-game Runner selection, launch dispatch and lifecycle/status monitoring.
