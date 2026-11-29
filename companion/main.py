@@ -313,7 +313,7 @@ def launch(req:LaunchRequest):
  except ValueError:raise HTTPException(400,"Argumentos inválidos no perfil.")
  args=[a.replace("{rom}",str(path.resolve())).replace("{core}",emu.get("core","")) for a in args]
  if not any(str(path.resolve()) in a for a in args):args.append(str(path.resolve()))
- tracked_spawn([emu["executable"],*args],Path(emu["executable"]).parent,{"runner_id":emu.get("id"),"runner_name":emu.get("name"),"game_path":str(path),"platform":platform})
+ tracked_spawn([emu["executable"],*args],Path(emu["executable"]).parent,{"runner_id":emu.get("id"),"runner_name":emu.get("name"),"game_path":str(path),"platform":game.get("consoleId","")})
  return {"ok":True,"message":"Jogo iniciado."}
 @app.post("/api/games/launch-path")
 def launch_path(req:ProfileLaunch):
