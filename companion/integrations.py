@@ -194,3 +194,15 @@ def retro_profile():
   with urllib.request.urlopen(urllib.request.Request(url,headers={"User-Agent":"MultiGames/1.0"}),timeout=15) as response:data=json.loads(response.read())
   return {"profile":data}
  except Exception as e:raise HTTPException(502,"Falha ao consultar RetroAchievements: "+str(e))
+
+def set_game_presence(metadata):
+ """Best-effort Rich Presence update for a newly launched MultiGames session."""
+ global RPC
+ if RPC is None:return False
+ title=str(metadata.get("game_title") or metadata.get("runner_name") or "Jogo em execução")
+ platform=str(metadata.get("platform") or "MultiGames")
+ try:
+  RPC.update(details=title[:128],state=("MultiGames · "+platform)[:128],start=int(time.time()))
+  return True
+ except Exception:
+  return False
