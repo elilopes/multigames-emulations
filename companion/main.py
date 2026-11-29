@@ -6,6 +6,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from homebrew_sources import search_sources
+from integrations import router as integrations_router
 
 ROOT=Path(__file__).resolve().parent
 MANIFESTS=json.loads((ROOT/"console_manifests.json").read_text(encoding="utf-8"))
@@ -17,6 +18,9 @@ PROFILE_FILE=DATA/"emulators.json"; GAME_FILE=DATA/"games.json"; CATALOG=json.lo
 PROCESS_FILE=DATA/"runner_processes.json"
 LIVE_PROCESSES={}
 PROCESS_LOCK=threading.Lock()
+app=FastAPI(title="MultiGames Windows Companion",version="0.5.0")
+app.add_middleware(CORSMiddleware,allow_origins=["http://localhost:5173","http://127.0.0.1:5173"],allow_methods=["*"],allow_headers=["*"])
+app.include_router(integrations_router)
 def tracked_spawn(command,cwd,metadata):
  proc=subprocess.Popen(command,cwd=str(cwd),shell=False)
  row={"pid":proc.pid,"started_at":__import__("datetime").datetime.now().astimezone().isoformat(),"metadata":metadata,"status":"running"}
@@ -48,8 +52,7 @@ def stop_runner_process(pid:int):
  try:proc.terminate()
  except Exception as e:raise HTTPException(500,"Não foi possível encerrar processo: "+str(e))
  return {"ok":True,"pid":pid,"message":"Sinal de encerramento enviado."}
-\napp=FastAPI(title="MultiGames Windows Companion",version="0.4.0")
-app.add_middleware(CORSMiddleware,allow_origins=["http://localhost:5173","http://127.0.0.1:5173"],allow_methods=["*"],allow_headers=["*"])
+
 
 
 # Universal Runner registry: runners are engines/tools with explicit execution metadata.
@@ -109,7 +112,8 @@ def set_runner_default(req:RunnerDefault):
  options=runner_options()["items"]
  if not any(x.get("id")==req.runner_id for x in options):raise HTTPException(404,"Runner não encontrado.")
  defaults=read_json(DEFAULT_RUNNERS_FILE,{});defaults[req.platform.lower()]=req.runner_id;write_json(DEFAULT_RUNNERS_FILE,defaults);return {"ok":True,"defaults":defaults}
-\n@app.delete("/api/runners/{runner_id}")
+
+@app.delete("/api/runners/{runner_id}")
 def remove_runner(runner_id:str):
  write_json(RUNNER_FILE,[x for x in runners() if x.get("id")!=runner_id]);return {"ok":True}
 
