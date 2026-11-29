@@ -15,49 +15,26 @@ DATA=Path(os.getenv("MULTIGAMES_DATA",Path.home()/"AppData/Local/MultiGames"))
 DATA.mkdir(parents=True,exist_ok=True)
 LIBRARY=DATA/"library"; LIBRARY.mkdir(exist_ok=True)
 PROFILE_FILE=DATA/"emulators.json"; GAME_FILE=DATA/"games.json"; CATALOG=json.loads((ROOT/"catalog.json").read_text(encoding="utf-8"))
-# Runtime process registry: tracks child process lifecycle locally (not a game-crash detector).
+# Runner process supervision: process trees, diagnostics, resource sampling and log capture.
+from runner_supervisor import RunnerSupervisor
 PROCESS_FILE=DATA/"runner_processes.json"
-LIVE_PROCESSES={}
-PROCESS_LOCK=threading.Lock()
-app=FastAPI(title="MultiGames Windows Companion",version="0.5.0")
+SUPERVISOR=RunnerSupervisor(DATA)
+app=FastAPI(title="MultiGames Windows Companion",version="0.6.0")
 app.add_middleware(CORSMiddleware,allow_origins=["http://localhost:5173","http://127.0.0.1:5173"],allow_methods=["*"],allow_headers=["*"])
 app.include_router(integrations_router)
 app.include_router(oauth_integrations_router)
 def tracked_spawn(command,cwd,metadata):
- proc=subprocess.Popen(command,cwd=str(cwd),shell=False)
- row={"pid":proc.pid,"started_at":__import__("datetime").datetime.now().astimezone().isoformat(),"metadata":metadata,"status":"running"}
- with PROCESS_LOCK:
-  LIVE_PROCESSES[proc.pid]=proc
-  rows=read_json(PROCESS_FILE,[])
-  rows=[x for x in rows if x.get("pid")!=proc.pid]
-  rows.append(row);write_json(PROCESS_FILE,rows[-200:])
+ proc=SUPERVISOR.spawn(command,cwd,metadata,metadata.get("fallback_candidates",[]))
  try:set_game_presence(metadata)
  except Exception:pass
  return proc
-def process_snapshot():
- rows=read_json(PROCESS_FILE,[])
- for row in rows:
-  pid=row.get("pid")
-  proc=LIVE_PROCESSES.get(pid)
-  if proc:
-   rc=proc.poll()
-   if rc is not None:row["status"]="exited";row["exit_code"]=rc;LIVE_PROCESSES.pop(pid,None)
-  elif row.get("status")=="running":
-   # Only own process handles can be monitored reliably; mark records from previous service runs as unknown.
-   row["status"]="unknown"
- write_json(PROCESS_FILE,rows[-200:])
- return rows
+def process_snapshot():return SUPERVISOR.snapshot()
 @app.get("/api/runners/processes")
 def runner_processes():return {"items":process_snapshot()}
 @app.post("/api/runners/processes/{pid}/stop")
 def stop_runner_process(pid:int):
- proc=LIVE_PROCESSES.get(pid)
- if not proc:raise HTTPException(404,"Processo não pertence à sessão atual do Companion.")
- try:proc.terminate()
- except Exception as e:raise HTTPException(500,"Não foi possível encerrar processo: "+str(e))
- return {"ok":True,"pid":pid,"message":"Sinal de encerramento enviado."}
-
-
+ if not SUPERVISOR.stop(pid):raise HTTPException(404,"Processo não pertence à sessão atual do Companion.")
+ return {"ok":True,"pid":pid,"message":"Encerramento enviado ao Runner e aos processos descendentes."}
 
 # Universal Runner registry: runners are engines/tools with explicit execution metadata.
 RUNNER_FILE=DATA/"runners.json"
