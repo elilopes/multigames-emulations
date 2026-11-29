@@ -125,7 +125,7 @@ class RunnerSupervisor:
                     tracked_children.pop(child_pid, None)
             alive = rc is None or bool(live_children)
             if not alive:
-                status = "failed" if elapsed < 90 else "exited"
+                status = "failed" if (rc not in (0, None) or elapsed < 90) else "exited"
                 self._update(pid, {"status": status, "exit_code": rc, "ended_at": datetime.now().astimezone().isoformat(), "health": "process_tree_exited"})
                 if status == "failed" and fallback_candidates: self._trigger_failure(pid, "early_exit")
                 return
@@ -171,16 +171,15 @@ class RunnerSupervisor:
     def stop(self, pid: int):
         with self.lock:
             proc = self.processes.get(pid)
-        if not proc: return False
-        try:
-            root = psutil.Process(pid)
-            children = root.children(recursive=True)
-            for child in children:
-                try: child.terminate()
-                except (psutil.NoSuchProcess, psutil.AccessDenied): pass
-            try: proc.terminate()
+            row = next((x for x in self._read() if x.get("pid") == pid), {})
+        targets = set(row.get("process_tree_pids", [])) | set(row.get("descendants", [])) | {pid}
+        stopped = False
+        for target in targets:
+            try:
+                psutil.Process(int(target)).terminate()
+                stopped = True
+            except (psutil.NoSuchProcess, psutil.AccessDenied, ValueError): pass
+        if proc and proc.poll() is None:
+            try: proc.terminate(); stopped = True
             except OSError: pass
-            return True
-        except (psutil.NoSuchProcess, psutil.AccessDenied):
-            try: proc.terminate(); return True
-            except OSError: return False
+        return stopped
