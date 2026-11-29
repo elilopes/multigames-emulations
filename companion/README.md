@@ -68,3 +68,9 @@ Runner means a managed execution engine or workflow tool. The registry can descr
 - Process history is stored locally in `runner_processes.json`; records from prior Companion sessions are marked `unknown`, since the process handles are not persisted.
 - The Runner Manager UI refreshes the lifecycle list periodically and exposes stop controls for tracked active processes.
 - This monitors process creation/exit, not whether the emulator successfully loaded the game or its internal crash state. Automatic retry after an observed post-launch crash is not yet implemented.
+
+
+## Integrations Hub
+The React application includes an Integrations page with official web entry points for Discord, Google Meet, Microsoft Teams, Zoom, Steam, Parsec, Moonlight, Sunshine, OBS Studio, Twitch, YouTube Live, RetroAchievements, GitHub and itch.io. Users can also save custom HTTPS shortcuts in browser local storage.
+
+This first phase is a platform launcher/discovery hub, not a claim of authenticated API integration. OAuth account linking, Discord Rich Presence/voice channel automation, Meet meeting creation, OBS control, Steam presence/invites and cross-platform friend/session synchronization require official APIs, app registrations, scopes, user consent and (for privileged secrets) a secure backend. Do not place client secrets or bot tokens in the React frontend. Recommended next integrations: Discord Rich Presence via a small local Companion bridge; Steamworks/Steam networking only where supported by the game and SDK terms; OBS WebSocket with explicit local opt-in; then OAuth-based account linking for providers that expose suitable APIs.
