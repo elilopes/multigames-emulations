@@ -185,19 +185,68 @@ def import_game(req:ImportGame):
  native=path.suffix.lower()==".exe"
  game={"id":req.id,"title":req.title,"consoleId":req.consoleId,"file":str(path),"type":"native" if native else "rom","executable":str(path) if native else None,"emulator_id":req.emulator_id,"installed":True}
  items=[g for g in games() if g.get("id")!=game["id"]]+[game];write_json(GAME_FILE,items);return {"ok":True,"game":game}
-class RunnerAssociation(BaseModel): game_id:str; runner_id:str
+# Compatibility scoring, game-specific associations, and ordered fallback.
+COMPAT_FILE=DATA/"runner_compatibility.json"
+class RunnerAssociation(BaseModel):
+ game_id:str; runner_id:str
+class CompatibilityRule(BaseModel):
+ platform:str; runner_id:str; score:int=50; notes:str=""
+class GameRunnerChoice(BaseModel):
+ game_id:str; runner_id:str
+class RunnerLaunch(BaseModel):
+ game_id:str
+@app.get("/api/runners/compatibility")
+def compatibility_rules(): return {"items":read_json(COMPAT_FILE,{})}
+@app.post("/api/runners/compatibility")
+def save_compatibility(req:CompatibilityRule):
+ data=read_json(COMPAT_FILE,{});key=req.platform.strip().lower()
+ data.setdefault(key,{})[req.runner_id]={"score":max(0,min(100,req.score)),"notes":req.notes}
+ write_json(COMPAT_FILE,data);return {"ok":True,"items":data}
+def platform_key(p):return str(p or "").strip().lower()
+def runner_supports(x,platform):
+ supported=[platform_key(v) for v in x.get("platforms",[]) if v]
+ key=platform_key(platform)
+ return not supported or key in supported or "all" in supported or "*" in supported or key in ",".join(supported)
+def ranked_runner_options(platform,game):
+ opts=runner_options()["items"];compat=read_json(COMPAT_FILE,{}).get(platform_key(platform),{})
+ default=read_json(DEFAULT_RUNNERS_FILE,{}).get(platform_key(platform))
+ associated=game.get("runner_id")
+ scored=[]
+ for x in opts:
+  if not x.get("enabled",True) or not runner_supports(x,platform):continue
+  score=int(compat.get(x["id"],{}).get("score",50))
+  if x.get("id")==associated:score+=1000
+  if x.get("id")==default:score+=500
+  if x.get("detected"):score+=25
+  scored.append((score,x))
+ return [x for _,x in sorted(scored,key=lambda z:z[0],reverse=True)]
+def launch_option(x,path,platform):
+ if x.get("source")=="custom" or any(r.get("id")==x.get("id") for r in runners()):
+  return runner_dispatch(RunnerDispatch(runner_id=x["id"],game_path=path,platform=platform))
+ return launch_path(ProfileLaunch(game_path=path,platform=platform,emulator_id=x["id"]))
 @app.post("/api/games/runner-associate")
 def runner_associate(req:RunnerAssociation):
  items=games();g=next((x for x in items if x.get("id")==req.game_id),None)
  if not g:raise HTTPException(404,"Jogo não encontrado.")
- if not any(x.get("id")==req.runner_id for x in runners()):raise HTTPException(404,"Runner não encontrado.")
+ if not any(x.get("id")==req.runner_id for x in runner_options()["items"]):raise HTTPException(404,"Runner/perfil não encontrado.")
  g["runner_id"]=req.runner_id;write_json(GAME_FILE,items);return {"ok":True,"game":g}
 @app.post("/api/games/launch-runner")
 def launch_runner_game(req:LaunchRequest):
  g=next((x for x in games() if x.get("id")==req.game_id),None)
  if not g:raise HTTPException(404,"Jogo não encontrado.")
- if not g.get("runner_id"):raise HTTPException(400,"Associe um Runner a este jogo.")
- return runner_dispatch(RunnerDispatch(runner_id=g["runner_id"],game_path=g.get("launch_file") or g.get("file") or g.get("executable") or "",platform=g.get("consoleId", "")))
+ path=str(g.get("launch_file") or g.get("file") or g.get("executable") or "")
+ if not Path(path).is_file():raise HTTPException(404,"Arquivo do jogo não encontrado.")
+ platform=g.get("consoleId","")
+ choices=ranked_runner_options(platform,g)
+ if not choices:raise HTTPException(400,"Nenhum Runner elegível configurado para esta plataforma.")
+ errors=[]
+ for x in choices:
+  try:
+   result=launch_option(x,path,platform)
+   return {"ok":True,"runner_id":x["id"],"runner_name":x.get("name"),"fallback_used":bool(errors),"attempted":len(errors)+1,"message":result.get("message","Runner iniciado.")}
+  except HTTPException as e:errors.append(x.get("name",x["id"])+": "+str(e.detail))
+  except Exception as e:errors.append(x.get("name",x["id"])+": "+str(e))
+ raise HTTPException(500,"Falha em todos os Runners elegíveis: "+" | ".join(errors))
 @app.get("/api/games")
 def library():return {"items":games()}
 @app.post("/api/games/associate")
