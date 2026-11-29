@@ -33,6 +33,33 @@ def add_runner(req:RunnerRecord):
  if req.executable and not Path(req.executable).is_file():raise HTTPException(400,"Executável do Runner não encontrado.")
  items=[x for x in runners() if x.get("id")!=req.id]+[req.model_dump()]
  write_json(RUNNER_FILE,items);return {"ok":True,"items":items}
+# Universal Runner dispatcher shared by registered executable engines.
+class RunnerDispatch(BaseModel):
+ runner_id:str; game_path:str; platform:str=""; extra_args:list[str]=[]
+@app.post("/api/runners/dispatch")
+def runner_dispatch(req:RunnerDispatch):
+ path=Path(req.game_path).resolve()
+ if not path.is_file():raise HTTPException(404,"Arquivo de jogo/conteúdo não encontrado.")
+ runner=next((x for x in runners() if x.get("id")==req.runner_id),None)
+ if not runner:raise HTTPException(404,"Runner não cadastrado.")
+ if not runner.get("enabled",True):raise HTTPException(400,"Runner desativado.")
+ exe=Path(runner.get("executable","")).resolve()
+ if not exe.is_file():raise HTTPException(404,"Executável do Runner não configurado.")
+ supported=[str(x).lower() for x in runner.get("platforms",[]) if str(x).strip()]
+ if req.platform and supported and req.platform.lower() not in supported and "all" not in supported and "*" not in supported:raise HTTPException(400,"Runner não declara suporte a "+req.platform)
+ import shlex
+ try:args=shlex.split(runner.get("args","{rom}"),posix=False)
+ except ValueError:raise HTTPException(400,"Argumentos inválidos no Runner.")
+ vals={"{rom}":str(path),"{game}":str(path),"{platform}":req.platform,"{runner_dir}":str(Path(runner.get("install_dir") or exe.parent).resolve())}
+ args=[re.sub(r"\\{rom\\}|\\{game\\}|\\{platform\\}|\\{runner_dir\\}",lambda match:vals[match.group(0)],a) for a in args]+req.extra_args
+ try:subprocess.Popen([str(exe),*args],cwd=str(Path(runner.get("install_dir") or exe.parent).resolve()),shell=False)
+ except Exception as e:raise HTTPException(500,"Falha ao iniciar Runner: "+str(e))
+ return {"ok":True,"runner_id":runner["id"],"runner_name":runner.get("name"),"message":"Runner iniciado."}
+@app.get("/api/runners/catalog")
+def runner_catalog():
+ try:return json.loads((ROOT/"runner_catalog.json").read_text(encoding="utf-8"))
+ except Exception:return {"types":sorted(RUNNER_TYPES),"entries":[]}
+
 @app.delete("/api/runners/{runner_id}")
 def remove_runner(runner_id:str):
  write_json(RUNNER_FILE,[x for x in runners() if x.get("id")!=runner_id]);return {"ok":True}
