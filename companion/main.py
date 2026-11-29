@@ -6,7 +6,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from homebrew_sources import search_sources
-from integrations import router as integrations_router
+from integrations import router as integrations_router, set_game_presence
 
 ROOT=Path(__file__).resolve().parent
 MANIFESTS=json.loads((ROOT/"console_manifests.json").read_text(encoding="utf-8"))
@@ -29,6 +29,8 @@ def tracked_spawn(command,cwd,metadata):
   rows=read_json(PROCESS_FILE,[])
   rows=[x for x in rows if x.get("pid")!=proc.pid]
   rows.append(row);write_json(PROCESS_FILE,rows[-200:])
+ try:set_game_presence(metadata)
+ except Exception:pass
  return proc
 def process_snapshot():
  rows=read_json(PROCESS_FILE,[])
