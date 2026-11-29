@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from homebrew_sources import search_sources
 from integrations import router as integrations_router, set_game_presence
+from oauth_integrations import router as oauth_integrations_router
 
 ROOT=Path(__file__).resolve().parent
 MANIFESTS=json.loads((ROOT/"console_manifests.json").read_text(encoding="utf-8"))
@@ -21,6 +22,7 @@ PROCESS_LOCK=threading.Lock()
 app=FastAPI(title="MultiGames Windows Companion",version="0.5.0")
 app.add_middleware(CORSMiddleware,allow_origins=["http://localhost:5173","http://127.0.0.1:5173"],allow_methods=["*"],allow_headers=["*"])
 app.include_router(integrations_router)
+app.include_router(oauth_integrations_router)
 def tracked_spawn(command,cwd,metadata):
  proc=subprocess.Popen(command,cwd=str(cwd),shell=False)
  row={"pid":proc.pid,"started_at":__import__("datetime").datetime.now().astimezone().isoformat(),"metadata":metadata,"status":"running"}
