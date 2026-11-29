@@ -257,6 +257,7 @@ def handle_runner_failure(row,reason):
  next_runner=candidates[0]
  remaining=candidates[1:]
  try:
+  SUPERVISOR.stop(row["pid"])
   result=launch_option(next_runner,metadata.get("game_path",""),metadata.get("platform",""),remaining)
   SUPERVISOR._update(row["pid"],{"status":"failed_fallback_started","failure_reason":reason,"fallback_runner":next_runner.get("name") or next_runner.get("id"),"fallback_message":"Runner alternativo iniciado."})
  except Exception as exc:
