@@ -159,7 +159,7 @@ class RunnerSupervisor:
             rows = self._read()
             for row in rows:
                 pid = row.get("pid")
-                if row.get("status") in ("starting", "running_unverified", "game_loaded"):
+                if row.get("status") in ("starting", "running", "running_unverified", "game_loaded"):
                     try:
                         psutil.Process(pid).status()
                     except (psutil.NoSuchProcess, psutil.AccessDenied):
