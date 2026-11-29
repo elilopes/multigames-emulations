@@ -171,6 +171,19 @@ def import_game(req:ImportGame):
  native=path.suffix.lower()==".exe"
  game={"id":req.id,"title":req.title,"consoleId":req.consoleId,"file":str(path),"type":"native" if native else "rom","executable":str(path) if native else None,"emulator_id":req.emulator_id,"installed":True}
  items=[g for g in games() if g.get("id")!=game["id"]]+[game];write_json(GAME_FILE,items);return {"ok":True,"game":game}
+class RunnerAssociation(BaseModel): game_id:str; runner_id:str
+@app.post("/api/games/runner-associate")
+def runner_associate(req:RunnerAssociation):
+ items=games();g=next((x for x in items if x.get("id")==req.game_id),None)
+ if not g:raise HTTPException(404,"Jogo não encontrado.")
+ if not any(x.get("id")==req.runner_id for x in runners()):raise HTTPException(404,"Runner não encontrado.")
+ g["runner_id"]=req.runner_id;write_json(GAME_FILE,items);return {"ok":True,"game":g}
+@app.post("/api/games/launch-runner")
+def launch_runner_game(req:LaunchRequest):
+ g=next((x for x in games() if x.get("id")==req.game_id),None)
+ if not g:raise HTTPException(404,"Jogo não encontrado.")
+ if not g.get("runner_id"):raise HTTPException(400,"Associe um Runner a este jogo.")
+ return runner_dispatch(RunnerDispatch(runner_id=g["runner_id"],game_path=g.get("launch_file") or g.get("file") or g.get("executable") or "",platform=g.get("consoleId", "")))
 @app.get("/api/games")
 def library():return {"items":games()}
 @app.post("/api/games/associate")
