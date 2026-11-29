@@ -19,7 +19,8 @@ export default function IntegrationHub(){
  const [items,setItems]=useState<Item[]>(fallback),[status,setStatus]=useState<Record<string,any>>({}),[online,setOnline]=useState(false),[message,setMessage]=useState('');
  const [discordId,setDiscordId]=useState(''),[discordDetails,setDiscordDetails]=useState('Jogando pelo MultiGames'),[discordState,setDiscordState]=useState('');
  const [obsHost,setObsHost]=useState('127.0.0.1'),[obsPort,setObsPort]=useState('4455'),[obsPassword,setObsPassword]=useState(''),[scenes,setScenes]=useState<string[]>([]),[scene,setScene]=useState('');
- const [raUser,setRaUser]=useState(''),[raKey,setRaKey]=useState(''),[raProfile,setRaProfile]=useState<any>(null);\n const [appPaths,setAppPaths]=useState<Record<string,string>>({steam:'',parsec:'',sunshine:'',moonlight:''});
+ const [raUser,setRaUser]=useState(''),[raKey,setRaKey]=useState(''),[raProfile,setRaProfile]=useState<any>(null);
+ const [appPaths,setAppPaths]=useState<Record<string,string>>({steam:'',parsec:'',sunshine:'',moonlight:''});
  const [query,setQuery]=useState(''),[customName,setCustomName]=useState(''),[customUrl,setCustomUrl]=useState(''),[custom,setCustom]=useState<Item[]>(()=>{try{return JSON.parse(localStorage.getItem('mg-integrations')||'[]')}catch{return[]}});
  const refresh=async()=>{try{const [catalog,s]=await Promise.all([call('/catalog'),call('/status')]);setItems(catalog.items||fallback);setStatus(s.items||{});setOnline(true)}catch(e:any){setOnline(false);setMessage(e.message+' Inicie companion/run-windows.bat no Windows.')}};
  useEffect(()=>{refresh()},[]);
