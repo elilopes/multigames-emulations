@@ -13,7 +13,42 @@ DATA=Path(os.getenv("MULTIGAMES_DATA",Path.home()/"AppData/Local/MultiGames"))
 DATA.mkdir(parents=True,exist_ok=True)
 LIBRARY=DATA/"library"; LIBRARY.mkdir(exist_ok=True)
 PROFILE_FILE=DATA/"emulators.json"; GAME_FILE=DATA/"games.json"; CATALOG=json.loads((ROOT/"catalog.json").read_text(encoding="utf-8"))
-app=FastAPI(title="MultiGames Windows Companion",version="0.4.0")
+# Runtime process registry: tracks child process lifecycle locally (not a game-crash detector).
+PROCESS_FILE=DATA/"runner_processes.json"
+LIVE_PROCESSES={}
+PROCESS_LOCK=threading.Lock()
+def tracked_spawn(command,cwd,metadata):
+ proc=subprocess.Popen(command,cwd=str(cwd),shell=False)
+ row={"pid":proc.pid,"started_at":__import__("datetime").datetime.now().astimezone().isoformat(),"metadata":metadata,"status":"running"}
+ with PROCESS_LOCK:
+  LIVE_PROCESSES[proc.pid]=proc
+  rows=read_json(PROCESS_FILE,[])
+  rows=[x for x in rows if x.get("pid")!=proc.pid]
+  rows.append(row);write_json(PROCESS_FILE,rows[-200:])
+ return proc
+def process_snapshot():
+ rows=read_json(PROCESS_FILE,[])
+ for row in rows:
+  pid=row.get("pid")
+  proc=LIVE_PROCESSES.get(pid)
+  if proc:
+   rc=proc.poll()
+   if rc is not None:row["status"]="exited";row["exit_code"]=rc;LIVE_PROCESSES.pop(pid,None)
+  elif row.get("status")=="running":
+   # Only own process handles can be monitored reliably; mark records from previous service runs as unknown.
+   row["status"]="unknown"
+ write_json(PROCESS_FILE,rows[-200:])
+ return rows
+@app.get("/api/runners/processes")
+def runner_processes():return {"items":process_snapshot()}
+@app.post("/api/runners/processes/{pid}/stop")
+def stop_runner_process(pid:int):
+ proc=LIVE_PROCESSES.get(pid)
+ if not proc:raise HTTPException(404,"Processo não pertence à sessão atual do Companion.")
+ try:proc.terminate()
+ except Exception as e:raise HTTPException(500,"Não foi possível encerrar processo: "+str(e))
+ return {"ok":True,"pid":pid,"message":"Sinal de encerramento enviado."}
+\napp=FastAPI(title="MultiGames Windows Companion",version="0.4.0")
 app.add_middleware(CORSMiddleware,allow_origins=["http://localhost:5173","http://127.0.0.1:5173"],allow_methods=["*"],allow_headers=["*"])
 
 
@@ -52,7 +87,7 @@ def runner_dispatch(req:RunnerDispatch):
  except ValueError:raise HTTPException(400,"Argumentos inválidos no Runner.")
  vals={"{rom}":str(path),"{game}":str(path),"{platform}":req.platform,"{runner_dir}":str(Path(runner.get("install_dir") or exe.parent).resolve())}
  args=[a.replace("{rom}",vals["{rom}"]).replace("{game}",vals["{game}"]).replace("{platform}",vals["{platform}"]).replace("{runner_dir}",vals["{runner_dir}"]) for a in args]+req.extra_args
- try:subprocess.Popen([str(exe),*args],cwd=str(Path(runner.get("install_dir") or exe.parent).resolve()),shell=False)
+ try:tracked_spawn([str(exe),*args],Path(runner.get("install_dir") or exe.parent).resolve(),{"runner_id":runner["id"],"runner_name":runner.get("name"),"game_path":str(path),"platform":req.platform})
  except Exception as e:raise HTTPException(500,"Falha ao iniciar Runner: "+str(e))
  return {"ok":True,"runner_id":runner["id"],"runner_name":runner.get("name"),"message":"Runner iniciado."}
 @app.get("/api/runners/catalog")
@@ -229,7 +264,7 @@ def runner_associate(req:RunnerAssociation):
  items=games();g=next((x for x in items if x.get("id")==req.game_id),None)
  if not g:raise HTTPException(404,"Jogo não encontrado.")
  if not any(x.get("id")==req.runner_id for x in runner_options()["items"]):raise HTTPException(404,"Runner/perfil não encontrado.")
- g["runner_id"]=req.runner_id;write_json(GAME_FILE,items);return {"ok":True,"game":g}
+ if req.runner_id:g["runner_id"]=req.runner_id\n else:g.pop("runner_id",None)\n write_json(GAME_FILE,items);return {"ok":True,"game":g}
 @app.post("/api/games/launch-runner")
 def launch_runner_game(req:LaunchRequest):
  g=next((x for x in games() if x.get("id")==req.game_id),None)
@@ -262,7 +297,7 @@ def launch(req:LaunchRequest):
  if game.get("type")=="native":
   exe=Path(game.get("executable") or game.get("file",""))
   if not exe.is_file():raise HTTPException(404,"Executável do port não encontrado.")
-  subprocess.Popen([str(exe)],cwd=str(exe.parent),shell=False);return {"ok":True,"message":"Port iniciado."}
+  tracked_spawn([str(exe)],exe.parent,{"game_id":game.get("id"),"game_title":game.get("title"),"platform":game.get("consoleId")});return {"ok":True,"message":"Port iniciado."}
  path=Path(game.get("file",""))
  if not path.is_file():raise HTTPException(404,"Arquivo do jogo não encontrado.")
  emu=get_profile(game.get("emulator_id",""))
@@ -272,7 +307,7 @@ def launch(req:LaunchRequest):
  except ValueError:raise HTTPException(400,"Argumentos inválidos no perfil.")
  args=[a.replace("{rom}",str(path.resolve())).replace("{core}",emu.get("core","")) for a in args]
  if not any(str(path.resolve()) in a for a in args):args.append(str(path.resolve()))
- subprocess.Popen([emu["executable"],*args],cwd=str(Path(emu["executable"]).parent),shell=False)
+ tracked_spawn([emu["executable"],*args],Path(emu["executable"]).parent,{"runner_id":emu.get("id"),"runner_name":emu.get("name"),"game_path":str(path),"platform":platform})
  return {"ok":True,"message":"Jogo iniciado."}
 @app.post("/api/games/launch-path")
 def launch_path(req:ProfileLaunch):
@@ -283,7 +318,7 @@ def launch_path(req:ProfileLaunch):
  import shlex
  args=shlex.split(emu.get("args","{rom}"),posix=False);args=[a.replace("{rom}",str(path)).replace("{core}",emu.get("core","")) for a in args]
  if not any(str(path) in a for a in args):args.append(str(path))
- subprocess.Popen([emu["executable"],*args],cwd=str(Path(emu["executable"]).parent),shell=False);return {"ok":True,"message":"Jogo iniciado."}
+ tracked_spawn([emu["executable"],*args],Path(emu["executable"]).parent,{"runner_id":emu.get("id"),"game_path":str(path),"platform":req.platform});return {"ok":True,"message":"Jogo iniciado."}
 @app.get("/api/homebrew/manifest")
 def homebrew_manifest(console:str="all"):
  if console=="all":return MANIFESTS
