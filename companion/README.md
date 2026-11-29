@@ -60,3 +60,11 @@ Runner means a managed execution engine or workflow tool. The registry can descr
 - `POST /api/games/launch-runner` attempts the ranked choices sequentially when a launch attempt raises an error. It reports which choice succeeded and whether fallback was used.
 - Game associations can be cleared by posting an empty `runner_id`.
 - Fallback is limited to launch-time failures (such as missing executable or process creation errors). A process that launches but later crashes or fails to load a game cannot yet be monitored/retried automatically.
+
+
+## Runtime process lifecycle
+- `GET /api/runners/processes` returns recent Companion-launched process records and updates statuses for tracked child processes.
+- `POST /api/runners/processes/{pid}/stop` requests termination for a process tracked by the current Companion session.
+- Process history is stored locally in `runner_processes.json`; records from prior Companion sessions are marked `unknown`, since the process handles are not persisted.
+- The Runner Manager UI refreshes the lifecycle list periodically and exposes stop controls for tracked active processes.
+- This monitors process creation/exit, not whether the emulator successfully loaded the game or its internal crash state. Automatic retry after an observed post-launch crash is not yet implemented.
