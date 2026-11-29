@@ -112,3 +112,27 @@ Client secrets and access/refresh tokens are stored in Windows Credential Manage
 - YouTube Live: `GET/POST /youtube/broadcasts`, `GET /youtube/streams`, `POST /youtube/bind`, `POST /youtube/transition`, and `DELETE /youtube/broadcasts/{id}`. Creating/transitioning broadcasts is subject to channel eligibility, API quota and Google project verification.
 - Twitch: `GET /twitch/me`, `GET /twitch/channel`, `PATCH /twitch/channel`, `GET /twitch/streams`, `POST /twitch/markers`, and `POST /twitch/commercial`. Twitch API changes channel metadata and broadcaster features; it does not encode or start sending video. Use OBS to start/stop the actual stream.
 - YouTube stream keys are not exposed by this UI. Configure the stream destination securely in OBS/YouTube Studio. OBS WebSocket remains the encoder control plane.
+
+
+## Runner supervision, diagnostics and automatic recovery (v0.6)
+
+The Windows Companion now supervises Runner launches through `runner_supervisor.py`:
+
+- Captures stdout and stderr in separate tagged lines in `%LOCALAPPDATA%\\MultiGames\\runner-logs\\`; the process record stores the log path.
+- Samples aggregate CPU percentage and resident memory for the Runner and tracked descendants using `psutil`.
+- Tracks descendant PIDs, including children that remain alive after the original launcher process exits; stop requests terminate the tracked process tree.
+- Detects early process termination and non-zero exit codes, and scans captured output for common fatal/load-failure signatures.
+- Arms the next compatible Runner candidates when launching through `POST /api/games/launch-runner`. If the selected Runner fails after process creation, the supervisor starts the next candidate and records the recovery attempt.
+- Exposes `GET /api/runners/processes/{pid}/log` for recent log output and the process list exposes status, CPU, memory, descendant PIDs, load signal, health and fallback details.
+
+### Interpreting game-load state
+
+The supervisor distinguishes `starting`, `running_unverified`, `game_loaded`, `failed`, `failed_fallback_started`, `failed_no_fallback` and normal `exited` states. A generic emulator cannot be queried for a definitive loaded-game state through a universal API. `game_loaded` is therefore set only when stdout/stderr contains a recognized load/ready message; a stable process without that signal is explicitly shown as `running_unverified`. Emulator-specific adapters can later add stronger signals (window title, IPC, known log files, core callbacks or emulator APIs).
+
+### Operational boundaries
+
+- Log capture covers stdout/stderr inherited by the launched process. Emulators that write only to their own rotating log files need a per-emulator log adapter.
+- Crash detection is based on process exit codes and common textual signatures; it cannot inspect arbitrary internal memory faults or infer every vendor-specific error dialog.
+- CPU and memory figures are sampled every two seconds and represent the visible process tree; Windows may re-parent descendants, and protected processes can deny inspection.
+- Automatic post-launch fallback is armed for `/api/games/launch-runner`. Direct `/api/runners/dispatch` launches have no ranked alternative list unless one is explicitly supplied.
+- Install/update the Companion requirements after pulling the changes; `psutil` is now required.
