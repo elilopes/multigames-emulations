@@ -125,7 +125,7 @@ class RunnerSupervisor:
                     tracked_children.pop(child_pid, None)
             alive = rc is None or bool(live_children)
             if not alive:
-                status = "failed" if (rc not in (0, None) or elapsed < 90) else "exited"
+                status = "failed" if (rc not in (0, None) or elapsed < 15) else "exited"
                 self._update(pid, {"status": status, "exit_code": rc, "ended_at": datetime.now().astimezone().isoformat(), "health": "process_tree_exited"})
                 if status == "failed" and fallback_candidates: self._trigger_failure(pid, "early_exit")
                 return
