@@ -52,3 +52,11 @@ Runner means a managed execution engine or workflow tool. The registry can descr
 - The frontend includes a Runner management page for CRUD and direct dispatch. Per-game Runner association and `launch-runner` endpoints are available, the library's launch action uses the Runner-aware endpoint for imported game entries; the Runner manager also exposes per-platform default mapping. Lifecycle monitoring and automated fallback/compatibility scoring remain future integration work. Dispatch supports `{rom}`, `{game}`, `{platform}`, and `{runner_dir}`. It uses subprocess argument arrays and `shell=False`.
 
 `runner_catalog.json` is a starter catalog/schema guide, not an automatic downloader. The next implementation layer should add UI CRUD, per-game Runner selection, launch dispatch and lifecycle/status monitoring.
+
+## Compatibility scoring and fallback (expanded)
+- `GET /api/runners/compatibility` retrieves per-platform Runner scores and notes.
+- `POST /api/runners/compatibility` saves a rule: `platform`, `runner_id`, integer `score` (0–100), optional `notes`.
+- Launch selection ranks eligible options: game-specific association takes precedence, platform default is boosted, detected engines receive a small preference, and configured compatibility scores influence the remaining order.
+- `POST /api/games/launch-runner` attempts the ranked choices sequentially when a launch attempt raises an error. It reports which choice succeeded and whether fallback was used.
+- Game associations can be cleared by posting an empty `runner_id`.
+- Fallback is limited to launch-time failures (such as missing executable or process creation errors). A process that launches but later crashes or fails to load a game cannot yet be monitored/retried automatically.
