@@ -21,9 +21,9 @@ PLATFORMS={
  "parsec":{"name":"Parsec","url":"https://parsec.app/","kind":"launcher"},
  "sunshine":{"name":"Sunshine","url":"https://github.com/LizardByte/Sunshine","kind":"launcher"},
  "moonlight":{"name":"Moonlight","url":"https://moonlight-stream.org/","kind":"launcher"},
- "meet":{"name":"Google Meet","url":"https://meet.google.com/","kind":"web"},
- "twitch":{"name":"Twitch","url":"https://www.twitch.tv/","kind":"web"},
- "youtube":{"name":"YouTube Studio","url":"https://studio.youtube.com/","kind":"web"},
+ "meet":{"name":"Google Meet","url":"https://meet.google.com/","kind":"oauth"},
+ "twitch":{"name":"Twitch","url":"https://www.twitch.tv/","kind":"oauth"},
+ "youtube":{"name":"YouTube Studio","url":"https://studio.youtube.com/","kind":"oauth"},
  "retroachievements":{"name":"RetroAchievements","url":"https://retroachievements.org/","kind":"api"}
 }
 def _config():
@@ -79,7 +79,7 @@ def integration_status():
  cfg=_config()
  discord="connected" if RPC is not None else ("configured" if cfg.get("discord",{}).get("application_id") else "not_configured")
  obs="connected" if OBS is not None else ("configured" if cfg.get("obs",{}).get("host") else "not_configured")
- return {"items":{"discord":{"status":discord},"obs":{"status":obs},"steam":{"status":"configured" if cfg.get("steam",{}).get("executable") else "available"},"parsec":{"status":"configured" if cfg.get("parsec",{}).get("executable") else "available"},"sunshine":{"status":"configured" if cfg.get("sunshine",{}).get("executable") else "available"},"moonlight":{"status":"configured" if cfg.get("moonlight",{}).get("executable") else "available"},"meet":{"status":"available"},"twitch":{"status":"available"},"youtube":{"status":"available"},"retroachievements":{"status":"configured" if _get_secret("retroachievements_api_key") else "available"}}}
+ return {"items":{"discord":{"status":discord},"obs":{"status":obs},"steam":{"status":"configured" if cfg.get("steam",{}).get("executable") else "available"},"parsec":{"status":"configured" if cfg.get("parsec",{}).get("executable") else "available"},"sunshine":{"status":"configured" if cfg.get("sunshine",{}).get("executable") else "available"},"moonlight":{"status":"configured" if cfg.get("moonlight",{}).get("executable") else "available"},"meet":{"status":"configured" if cfg.get("oauth",{}).get("google",{}).get("client_id") else "available"},"twitch":{"status":"configured" if cfg.get("oauth",{}).get("twitch",{}).get("client_id") else "available"},"youtube":{"status":"configured" if cfg.get("oauth",{}).get("google",{}).get("client_id") else "available"},"retroachievements":{"status":"configured" if _get_secret("retroachievements_api_key") else "available"}}}
 @router.post("/discord/configure")
 def discord_configure(req:DiscordConfig):
  cfg=_config();cfg["discord"]={"application_id":req.application_id,"configured":True};_save_config(cfg)
